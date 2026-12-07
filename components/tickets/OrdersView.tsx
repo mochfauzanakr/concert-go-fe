@@ -1,8 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Calendar, Clock, MapPin, Search, ShoppingBag } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+} from "lucide-react";
 import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 import {
   dateTime,
@@ -11,6 +18,17 @@ import {
   money,
   orderStatus,
 } from "@/lib/domain/model";
+import {
+  hasBackendSession,
+  mapBackendEventListItem,
+} from "@/lib/backend-events";
+import { eventService } from "@/services/event.service";
+import { orderService } from "@/services/order.service";
+import {
+  parseDecimal,
+  type OrderSummaryResponse,
+} from "@/types/order.types";
+import type { OrderStatus, PlatformEvent } from "@/lib/domain/types";
 import {
   ActionLink,
   Badge,
@@ -30,14 +48,76 @@ const STATUS_META = {
   expired: { label: "Kedaluwarsa", tone: "danger" as const },
 };
 
+function mapBackendOrderStatus(order: OrderSummaryResponse): OrderStatus {
+  const upper = (order.status || "").toUpperCase();
+  if (upper === "PAID") return "paid";
+  if (upper === "CANCELLED") return "cancelled";
+  if (upper === "EXPIRED") return "expired";
+  if (Date.parse(order.expiresAt) <= Date.now()) return "expired";
+  return "pending";
+}
+
+interface UnifiedOrderCard {
+  id: string;
+  displayCode: string;
+  eventId: string;
+  status: OrderStatus;
+  total: number;
+  expiresAt: string;
+  createdAt: string;
+  subtitle: string;
+  qtyLabel?: string;
+  promoCode?: string;
+  isBackend: boolean;
+}
+
 export function OrdersView() {
   const ready = usePlatformReady();
   const store = usePlatformStore();
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const [backendOrders, setBackendOrders] = useState<OrderSummaryResponse[] | null>(
+    null,
+  );
+  const [backendEventMap, setBackendEventMap] = useState<
+    Record<string, PlatformEvent>
+  >({});
+  const [loadingBackend, setLoadingBackend] = useState(false);
   useClock();
 
-  if (!ready) {
+  const loadBackendOrders = useCallback(async () => {
+    if (!hasBackendSession()) {
+      setBackendOrders(null);
+      return;
+    }
+    setLoadingBackend(true);
+    try {
+      const [ordersRes, eventsRes] = await Promise.all([
+        orderService.getMyOrders({ limit: 50 }),
+        eventService.getEvents({ limit: 50 }).catch(() => ({ data: [] })),
+      ]);
+      const items = Array.isArray(ordersRes.data) ? ordersRes.data : [];
+      setBackendOrders(items);
+      const map: Record<string, PlatformEvent> = {};
+      if (Array.isArray(eventsRes.data)) {
+        for (const ev of eventsRes.data) {
+          map[ev.id] = mapBackendEventListItem(ev);
+        }
+      }
+      setBackendEventMap(map);
+    } catch {
+      setBackendOrders(null);
+    } finally {
+      setLoadingBackend(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    void loadBackendOrders();
+  }, [ready, loadBackendOrders]);
+
+  if (!ready || (loadingBackend && backendOrders === null)) {
     return (
       <UserShell>
         <Loading />
@@ -45,20 +125,47 @@ export function OrdersView() {
     );
   }
 
-  const paidOrders = store.orders.filter((o) => orderStatus(o) === "paid");
-  const pendingCount = store.orders.filter(
-    (o) => orderStatus(o) === "pending",
+  const usingBackend = backendOrders !== null;
+  const unifiedOrders: UnifiedOrderCard[] = usingBackend
+    ? backendOrders.map((o) => ({
+        id: o.id,
+        displayCode: o.orderCode,
+        eventId: o.eventId,
+        status: mapBackendOrderStatus(o),
+        total: parseDecimal(o.totalAmount),
+        expiresAt: o.expiresAt,
+        createdAt: o.createdAt,
+        subtitle: `Dibuat ${dateTime(o.createdAt)}`,
+        isBackend: true,
+      }))
+    : store.orders.map((o) => ({
+        id: o.id,
+        displayCode: o.id,
+        eventId: o.eventId,
+        status: orderStatus(o),
+        total: o.total,
+        expiresAt: o.expiresAt,
+        createdAt: o.createdAt,
+        subtitle: `${o.tier} · ${o.method}`,
+        qtyLabel: `${o.qty} Tiket`,
+        promoCode: o.promoCode,
+        isBackend: false,
+      }));
+
+  const paidOrders = unifiedOrders.filter((o) => o.status === "paid");
+  const pendingCount = unifiedOrders.filter(
+    (o) => o.status === "pending",
   ).length;
   const totalSpent = paidOrders.reduce((sum, o) => sum + o.total, 0);
 
   const q = query.trim().toLowerCase();
-  const orders = store.orders.filter((order) => {
-    const st = orderStatus(order);
-    const ev = eventById(store.events, order.eventId);
-    const matchStatus = filter === "all" || st === filter;
+  const orders = unifiedOrders.filter((order) => {
+    const ev =
+      backendEventMap[order.eventId] || eventById(store.events, order.eventId);
+    const matchStatus = filter === "all" || order.status === filter;
     const matchQuery =
       !q ||
-      `${order.id} ${order.tier} ${order.method} ${ev?.title || ""} ${ev?.city || ""}`
+      `${order.displayCode} ${order.id} ${order.subtitle} ${ev?.title || ""} ${ev?.city || ""}`
         .toLowerCase()
         .includes(q);
     return matchStatus && matchQuery;
@@ -67,11 +174,29 @@ export function OrdersView() {
   return (
     <UserShell>
       <EditorialPageHero
-        eyebrow="Riwayat Transaksi"
+        eyebrow={
+          usingBackend
+            ? "Riwayat Transaksi · Terhubung Backend"
+            : "Riwayat Transaksi"
+        }
         title="Pesanan Saya"
         description="Pantau status pembayaran, batas waktu reservasi kursi, rincian invoice, dan akses E-Ticket QR untuk setiap konser yang Anda pesan."
         action={
           <div className="flex flex-wrap gap-2">
+            {usingBackend && (
+              <button
+                type="button"
+                onClick={() => void loadBackendOrders()}
+                disabled={loadingBackend}
+                className="cg-btn cg-btn-sm border border-[#D4A977]/35 bg-[#FAF6F0]/10 text-[#FAF6F0] hover:bg-[#FAF6F0]/20"
+              >
+                <RefreshCw
+                  size={13}
+                  className={loadingBackend ? "animate-spin" : ""}
+                />
+                Muat Ulang
+              </button>
+            )}
             <Link
               href="/user/tickets"
               className="cg-btn cg-btn-sm border border-[#D4A977]/35 bg-[#FAF6F0]/10 text-[#FAF6F0] hover:bg-[#FAF6F0]/20"
@@ -89,18 +214,20 @@ export function OrdersView() {
         stats={[
           {
             label: "Total Pesanan",
-            value: `${store.orders.length} Transaksi`,
+            value: `${unifiedOrders.length} Transaksi`,
             hint: `${paidOrders.length} lunas · ${pendingCount} menunggu`,
           },
           {
             label: "Menunggu Pembayaran",
             value: `${pendingCount} Pesanan`,
-            hint: "Kursi ditahan selama 30 menit",
+            hint: usingBackend
+              ? "Kursi ditahan selama 15 menit"
+              : "Kursi ditahan selama 30 menit",
           },
           {
             label: "Total Transaksi Lunas",
             value: money(totalSpent),
-            hint: "Termasuk potongan promo aktif",
+            hint: "Termasuk biaya layanan",
           },
         ]}
       />
@@ -116,7 +243,7 @@ export function OrdersView() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari nomor pesanan, judul konser, atau metode bayar..."
+              placeholder="Cari kode pesanan, judul konser, atau metode bayar..."
               className={`${inputClass} !pl-10`}
             />
           </label>
@@ -150,9 +277,10 @@ export function OrdersView() {
       ) : (
         <div className="space-y-4">
           {orders.map((order) => {
-            const event = eventById(store.events, order.eventId);
-            const st = orderStatus(order);
-            const meta = STATUS_META[st];
+            const event =
+              backendEventMap[order.eventId] ||
+              eventById(store.events, order.eventId);
+            const meta = STATUS_META[order.status];
             return (
               <article
                 key={order.id}
@@ -165,15 +293,17 @@ export function OrdersView() {
                       alt={event?.title || "Konser Concert-Go"}
                       className="h-full w-full object-cover"
                     />
-                    <span className="absolute left-2.5 top-2.5 rounded-full bg-[#2A1C14]/80 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#D4A977]">
-                      {order.qty} Tiket
-                    </span>
+                    {order.qtyLabel && (
+                      <span className="absolute left-2.5 top-2.5 rounded-full bg-[#2A1C14]/80 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#D4A977]">
+                        {order.qtyLabel}
+                      </span>
+                    )}
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[var(--accent-terracotta)]">
-                        <ShoppingBag size={12} /> {order.id}
+                        <ShoppingBag size={12} /> {order.displayCode}
                       </span>
                       <Badge tone={meta.tone}>{meta.label}</Badge>
                       {order.promoCode && (
@@ -212,10 +342,10 @@ export function OrdersView() {
                           size={13}
                           className="text-[var(--accent-caramel)]"
                         />
-                        {order.tier} · {order.method}
+                        {order.subtitle}
                       </span>
                     </div>
-                    {st === "pending" && (
+                    {order.status === "pending" && (
                       <p className="text-xs font-semibold text-[var(--accent-terracotta)]">
                         Batas bayar: {dateTime(order.expiresAt)}
                       </p>
@@ -233,9 +363,11 @@ export function OrdersView() {
                     </div>
                     <ActionLink
                       href={`/user/orders/${order.id}`}
-                      secondary={st !== "pending"}
+                      secondary={order.status !== "pending"}
                     >
-                      {st === "pending" ? "Bayar Sekarang →" : "Detail →"}
+                      {order.status === "pending"
+                        ? "Bayar Sekarang →"
+                        : "Detail →"}
                     </ActionLink>
                   </div>
                 </div>

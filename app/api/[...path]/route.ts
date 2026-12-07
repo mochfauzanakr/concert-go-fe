@@ -14,7 +14,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   }
   const url = `${backendApiURL()}/${path.map(encodeURIComponent).join("/")}${new URL(request.url).search}`;
   const headers = new Headers();
-  for (const name of ["content-type", "accept", "authorization", "cookie"]) {
+  for (const name of ["content-type", "accept", "authorization", "cookie", "idempotency-key"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }

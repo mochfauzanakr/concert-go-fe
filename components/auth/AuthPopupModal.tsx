@@ -1,8 +1,10 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import { CheckCircle2 } from "lucide-react";
 import { authService } from "@/services/auth.service";
 import { ApiError } from "@/services/api-client";
 import { applySessionUser, safeReturnPath } from "@/lib/session";
@@ -10,6 +12,7 @@ import {
   authenticateLocalAccount,
   registerLocalAccount,
 } from "@/lib/auth-accounts";
+import { passwordError } from "@/lib/password-validation";
 
 const GOOGLE_PRESET_ACCOUNTS = [
   {
@@ -76,9 +79,11 @@ export function AuthPopupModal({
   onToast: (msg: string) => void;
 }) {
   const router = useRouter();
-  const [view, setView] = useState<"login" | "register" | "google" | "otp">(
-    initialTab,
-  );
+  const [view, setView] = useState<
+    "login" | "register" | "google" | "otp" | "success"
+  >(initialTab);
+  const [successName, setSuccessName] = useState("");
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -92,7 +97,7 @@ export function AuthPopupModal({
   const [regWhatsapp, setRegWhatsapp] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [showRegPass, setShowRegPass] = useState(false);
-  const [agreedTerms, setAgreedTerms] = useState(true);
+  const [agreedTerms, setAgreedTerms] = useState(false);
 
   const [otpCode, setOtpCode] = useState("");
   const [customGoogleName, setCustomGoogleName] = useState("");
@@ -102,7 +107,15 @@ export function AuthPopupModal({
     if (open) {
       setView(initialTab);
       setErrorMsg("");
+      setAgreedTerms(false);
+      setSuccessName("");
     }
+    return () => {
+      if (successTimerRef.current) {
+        clearTimeout(successTimerRef.current);
+        successTimerRef.current = null;
+      }
+    };
   }, [open, initialTab]);
 
   useEffect(() => {
@@ -117,11 +130,17 @@ export function AuthPopupModal({
   if (!open) return null;
 
   function finishFrontOfficeAuth(name: string, roleId?: number | null) {
-    onClose();
-    onToast(`Selamat datang, ${name}!`);
-    if (returnTo && returnTo.startsWith("/user")) {
-      router.push(safeReturnPath(returnTo, roleId || 4));
-    }
+    setSuccessName(name);
+    setView("success");
+    if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    successTimerRef.current = setTimeout(() => {
+      successTimerRef.current = null;
+      onClose();
+      onToast(`Selamat datang, ${name}!`);
+      if (returnTo && returnTo.startsWith("/user")) {
+        router.push(safeReturnPath(returnTo, roleId || 4));
+      }
+    }, 850);
   }
 
   function isBackendOfflineError(err: unknown): boolean {
@@ -133,6 +152,12 @@ export function AuthPopupModal({
 
   async function handleGoogleTrigger() {
     setErrorMsg("");
+    if (view === "register" && !agreedTerms) {
+      setErrorMsg(
+        "Harap centang persetujuan Syarat & Privasi Concert-Go terlebih dahulu.",
+      );
+      return;
+    }
     setLoading(true);
     try {
       const probe = await fetch("/api/connection", { cache: "no-store" });
@@ -216,12 +241,15 @@ export function AuthPopupModal({
       setErrorMsg("Nama lengkap minimal 2 karakter.");
       return;
     }
-    if (!cleanEmail.includes("@")) {
-      setErrorMsg("Format alamat email belum valid.");
+    if (!cleanEmail.includes("@") || !/\.[a-zA-Z]{2,6}$/.test(cleanEmail)) {
+      setErrorMsg(
+        "Format alamat email belum valid (gunakan domain seperti .com atau .co.id).",
+      );
       return;
     }
-    if (regPassword.length < 6) {
-      setErrorMsg("Kata sandi minimal 6 karakter.");
+    const pwErr = passwordError(regPassword);
+    if (pwErr) {
+      setErrorMsg(pwErr);
       return;
     }
     if (!agreedTerms) {
@@ -571,10 +599,13 @@ export function AuthPopupModal({
                 id="popupOtpInput"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 maxLength={6}
                 required
                 value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value)}
+                onChange={(e) =>
+                  setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                }
                 placeholder="123456"
                 className="demo-input"
                 style={{
@@ -595,6 +626,79 @@ export function AuthPopupModal({
               {loading ? "Memverifikasi..." : "Verifikasi & Masuk"}
             </button>
           </form>
+        ) : view === "success" ? (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            style={{
+              textAlign: "center",
+              padding: "2rem 1rem 1.5rem",
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 280, damping: 20 }}
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: "9999px",
+                margin: "0 auto 1rem",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "var(--status-sage-bg)",
+                color: "var(--status-sage)",
+              }}
+            >
+              <CheckCircle2 size={34} />
+            </motion.div>
+            <span className="cg-section-kicker">Autentikasi Berhasil</span>
+            <h2
+              id="authPopupTitle"
+              style={{
+                margin: "0.25rem 0 0.4rem",
+                fontFamily: "var(--font-serif)",
+                fontSize: "1.6rem",
+                fontWeight: 700,
+              }}
+            >
+              Selamat Datang, {successName || "Penonton"}!
+            </h2>
+            <p
+              style={{
+                margin: "0 auto 1.25rem",
+                maxWidth: 300,
+                fontSize: "0.86rem",
+                color: "var(--brown-mocha)",
+              }}
+            >
+              Sesi Anda sudah aktif. Sedang menyiapkan halaman Concert-Go...
+            </p>
+            <div
+              style={{
+                height: 4,
+                width: "100%",
+                maxWidth: 220,
+                margin: "0 auto",
+                borderRadius: 9999,
+                overflow: "hidden",
+                background: "var(--bg-cream-secondary)",
+              }}
+            >
+              <motion.div
+                initial={{ width: "0%" }}
+                animate={{ width: "100%" }}
+                transition={{ duration: 0.8, ease: "easeInOut" }}
+                style={{
+                  height: "100%",
+                  background: "var(--accent-caramel)",
+                  borderRadius: 9999,
+                }}
+              />
+            </div>
+          </motion.div>
         ) : (
           <div>
             <div style={{ marginBottom: "1.15rem", paddingRight: "2.2rem" }}>
@@ -693,7 +797,7 @@ export function AuthPopupModal({
 
             <button
               type="button"
-              disabled={loading}
+              disabled={loading || (view === "register" && !agreedTerms)}
               onClick={handleGoogleTrigger}
               style={{
                 width: "100%",
@@ -708,7 +812,11 @@ export function AuthPopupModal({
                 color: "var(--brown-espresso)",
                 fontSize: "0.9rem",
                 fontWeight: 700,
-                cursor: "pointer",
+                opacity: view === "register" && !agreedTerms ? 0.55 : 1,
+                cursor:
+                  loading || (view === "register" && !agreedTerms)
+                    ? "not-allowed"
+                    : "pointer",
               }}
             >
               <GoogleMark />
@@ -970,17 +1078,17 @@ export function AuthPopupModal({
                       marginBottom: "0.3rem",
                     }}
                   >
-                    Buat Kata Sandi (min. 6 karakter)
+                    Buat Kata Sandi (min. 8 karakter + simbol)
                   </label>
                   <div style={{ position: "relative" }}>
                     <input
                       id="popupRegPassword"
                       type={showRegPass ? "text" : "password"}
                       required
-                      minLength={6}
+                      minLength={8}
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
-                      placeholder="Minimal 6 karakter"
+                      placeholder="Contoh: Amane0978!"
                       className="demo-input"
                       style={{ paddingRight: "4.4rem" }}
                     />
@@ -1005,6 +1113,39 @@ export function AuthPopupModal({
                       {showRegPass ? "Tutup" : "Lihat"}
                     </button>
                   </div>
+                  <div
+                    style={{
+                      marginTop: "0.4rem",
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "0.35rem 0.6rem",
+                      fontSize: "0.72rem",
+                      color: "var(--brown-mocha)",
+                    }}
+                  >
+                    {[
+                      { ok: regPassword.length >= 8, label: "Min. 8 karakter" },
+                      { ok: /[A-Z]/.test(regPassword), label: "Huruf besar" },
+                      { ok: /[a-z]/.test(regPassword), label: "Huruf kecil" },
+                      { ok: /[0-9]/.test(regPassword), label: "Angka" },
+                      {
+                        ok: /[!@#$%^&*(),.?":{}|<>]/.test(regPassword),
+                        label: "Simbol (!@#)",
+                      },
+                    ].map((rule) => (
+                      <span
+                        key={rule.label}
+                        style={{
+                          color: rule.ok
+                            ? "var(--status-sage)"
+                            : "var(--brown-mocha)",
+                          fontWeight: rule.ok ? 700 : 500,
+                        }}
+                      >
+                        {rule.ok ? "✓" : "•"} {rule.label}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <div style={{ margin: "0.35rem 0 1rem", fontSize: "0.8rem" }}>
@@ -1021,7 +1162,10 @@ export function AuthPopupModal({
                       type="checkbox"
                       required
                       checked={agreedTerms}
-                      onChange={(e) => setAgreedTerms(e.target.checked)}
+                      onChange={(e) => {
+                        setAgreedTerms(e.target.checked);
+                        if (e.target.checked) setErrorMsg("");
+                      }}
                       style={{ accentColor: "var(--brown-espresso)" }}
                     />
                     <span>
@@ -1032,9 +1176,14 @@ export function AuthPopupModal({
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !agreedTerms}
                   className="cg-btn cg-btn-caramel cg-btn-lg"
-                  style={{ width: "100%" }}
+                  style={{
+                    width: "100%",
+                    opacity: !agreedTerms ? 0.55 : 1,
+                    cursor:
+                      loading || !agreedTerms ? "not-allowed" : "pointer",
+                  }}
                 >
                   {loading ? "Mendaftarkan..." : "Daftar Akun Baru"}
                 </button>

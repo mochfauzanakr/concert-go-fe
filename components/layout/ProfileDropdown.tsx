@@ -28,6 +28,7 @@ import { roleBadge, useUserProfile } from "@/lib/userProfile";
 import { useAdminProfile } from "@/lib/adminProfile";
 import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 import { authService } from "@/services/auth.service";
+import { LogoutConfirmModal } from "@/components/auth/LogoutConfirmModal";
 
 export function ProfileDropdown({
   onLoggedOut,
@@ -46,6 +47,8 @@ export function ProfileDropdown({
   );
 
   const [open, setOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -84,13 +87,20 @@ export function ProfileDropdown({
       .join("") || "CG";
   const badge = roleBadge(sessionUser.roleId);
 
-  async function handleLogout() {
-    setOpen(false);
-    const goBackOffice = backOffice;
-    clearSessionProfile();
-    await authService.logout().catch(() => {});
+  async function handleConfirmLogout() {
+    setLoggingOut(true);
+    try {
+      await authService.logout().catch(() => {});
+      clearSessionProfile();
+    } finally {
+      setLoggingOut(false);
+      setLogoutModalOpen(false);
+    }
     onLoggedOut?.();
-    router.push(goBackOffice ? "/admin/login" : "/");
+    if (pathname === "/" && onLoggedOut) {
+      return;
+    }
+    router.push("/?auth=login");
   }
 
   const navGroups = [
@@ -300,7 +310,10 @@ export function ProfileDropdown({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => void handleLogout()}
+                onClick={() => {
+                  setOpen(false);
+                  setLogoutModalOpen(true);
+                }}
                 className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold text-[var(--accent-terracotta)] transition-colors hover:bg-[var(--status-low-bg)]"
               >
                 <LogOut size={15} /> Keluar dari Akun
@@ -309,6 +322,15 @@ export function ProfileDropdown({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <LogoutConfirmModal
+        open={logoutModalOpen}
+        busy={loggingOut}
+        userName={displayName}
+        userEmail={displayEmail}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => void handleConfirmLogout()}
+      />
     </div>
   );
 }

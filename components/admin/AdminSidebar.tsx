@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ExternalLink, LogOut, Settings } from "lucide-react";
+import { LogoutConfirmModal } from "@/components/auth/LogoutConfirmModal";
 import {
   type AdminProfile,
   type NavLeaf,
@@ -24,14 +27,21 @@ export function AdminSidebar({
   pendingApprovalCount: number;
   profile: AdminProfile;
 }) {
+  const router = useRouter();
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
   async function handleLogout() {
-    clearSessionProfile();
+    setLoggingOut(true);
     try {
       await authService.logout();
     } catch {
       // Ignore offline logout
     } finally {
-      window.location.assign("/admin/login");
+      clearSessionProfile();
+      setLoggingOut(false);
+      setLogoutModalOpen(false);
+      router.push("/?auth=login");
     }
   }
 
@@ -181,7 +191,7 @@ export function AdminSidebar({
           </Link>
           <button
             type="button"
-            onClick={() => void handleLogout()}
+            onClick={() => setLogoutModalOpen(true)}
             className="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[rgba(212,169,119,0.28)] bg-[rgba(154,85,48,0.28)] px-2.5 text-[11px] font-bold text-[#FAF6F0] transition hover:bg-[rgba(154,85,48,0.5)]"
           >
             <LogOut size={13} />
@@ -189,6 +199,15 @@ export function AdminSidebar({
           </button>
         </div>
       </div>
+
+      <LogoutConfirmModal
+        open={logoutModalOpen}
+        busy={loggingOut}
+        userName={profile.name}
+        userEmail={profile.email}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => void handleLogout()}
+      />
     </motion.aside>
   );
 }

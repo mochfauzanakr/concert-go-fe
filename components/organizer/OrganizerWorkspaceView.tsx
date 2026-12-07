@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Calendar, LogOut, MapPin, Plus, UserPlus } from "lucide-react";
+import { LogoutConfirmModal } from "@/components/auth/LogoutConfirmModal";
 import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 import { fullDate, money, orderStatus } from "@/lib/domain/model";
 import { INDONESIAN_GENRES } from "@/lib/curatedConcerts";
@@ -25,7 +27,19 @@ import SiteFooter from "@/components/SiteFooter";
 export function OrganizerWorkspaceView() {
   const ready = usePlatformReady();
   const store = usePlatformStore();
+  const router = useRouter();
   const user = useSessionState((s) => s.user);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleConfirmLogout() {
+    setLoggingOut(true);
+    await authService.logout().catch(() => {});
+    clearSessionProfile();
+    setLoggingOut(false);
+    setLogoutModalOpen(false);
+    router.push("/?auth=login");
+  }
   const fb = useFeedback();
 
   const [openCreate, setOpenCreate] = useState(false);
@@ -114,11 +128,7 @@ export function OrganizerWorkspaceView() {
             </Link>
             <button
               type="button"
-              onClick={async () => {
-                clearSessionProfile();
-                await authService.logout().catch(() => {});
-                window.location.assign("/admin/login");
-              }}
+              onClick={() => setLogoutModalOpen(true)}
               className="cg-btn cg-btn-primary cg-btn-sm"
             >
               <LogOut size={14} /> Keluar
@@ -357,6 +367,15 @@ export function OrganizerWorkspaceView() {
       </Modal>
 
       <SiteFooter />
+
+      <LogoutConfirmModal
+        open={logoutModalOpen}
+        busy={loggingOut}
+        userName={user?.name}
+        userEmail={user?.email}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => void handleConfirmLogout()}
+      />
     </div>
   );
 }

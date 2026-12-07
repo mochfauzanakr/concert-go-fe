@@ -2,9 +2,9 @@
 
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { formatIDR, type CuratedConcert } from "@/lib/curatedConcerts";
 import { calculateOrderPricing } from "@/lib/domain/model";
-import { usePlatformStore } from "@/lib/store/platformStore";
 import { useSessionState } from "@/lib/session-state";
 
 function getStatusBadgeClass(status: CuratedConcert["status"]) {
@@ -16,18 +16,17 @@ function getStatusBadgeClass(status: CuratedConcert["status"]) {
 export function BookingModal({
   concert,
   onClose,
-  onSuccess,
   onOpenAuth,
   onToast,
 }: {
   concert: CuratedConcert | null;
   onClose: () => void;
-  onSuccess: () => void;
-  onOpenAuth: () => void;
+  onSuccess?: () => void;
+  onOpenAuth: (returnTo?: string) => void;
   onToast: (msg: string) => void;
 }) {
+  const router = useRouter();
   const sessionUser = useSessionState((s) => s.user);
-  const createOrder = usePlatformStore((s) => s.createOrder);
 
   const [selectedTierId, setSelectedTierId] = useState("vip");
   const [quantity, setQuantity] = useState(1);
@@ -80,25 +79,26 @@ export function BookingModal({
     e.preventDefault();
     if (!concert) return;
     setErrorMsg("");
-    try {
-      const orderId = createOrder({
-        eventId: concert.id,
-        tier: selectedTier.name,
-        qty: quantity,
-        name: buyerName.trim() || "Tamu Concert-Go",
-        email: buyerEmail.trim() || "tamu@concertgo.id",
-        method: paymentMethod,
-        promoCode: promoApplied ? "COKLAT10" : undefined,
-        instantPay: true,
-      });
-      onClose();
-      onSuccess();
-      onToast(`Pembayaran sukses! E-Ticket pesanan ${orderId} sudah terbit.`);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Gagal memproses pesanan.",
-      );
+    const mappedMethod =
+      paymentMethod === "Virtual Account"
+        ? "BCA Virtual Account"
+        : paymentMethod;
+    const params = new URLSearchParams({
+      event: concert.id,
+      tier: selectedTier.name,
+      qty: String(quantity),
+      method: mappedMethod,
+    });
+    if (promoApplied) {
+      params.set("promo", "COKLAT10");
     }
+    const target = `/user/checkout?${params.toString()}`;
+    onClose();
+    if (!sessionUser) {
+      onOpenAuth(target);
+      return;
+    }
+    router.push(target);
   }
 
   return (
@@ -314,7 +314,7 @@ export function BookingModal({
                   <span>Punya akun Concert-Go?</span>
                   <button
                     type="button"
-                    onClick={onOpenAuth}
+                    onClick={() => onOpenAuth()}
                     style={{
                       border: "none",
                       background: "none",
@@ -596,7 +596,7 @@ export function BookingModal({
               className="cg-btn cg-btn-primary cg-btn-lg"
               style={{ width: "100%" }}
             >
-              Bayar &amp; Terbitkan E-Ticket
+              Beli Sekarang →
             </button>
           </form>
         </div>

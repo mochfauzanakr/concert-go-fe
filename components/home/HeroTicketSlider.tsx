@@ -11,16 +11,27 @@ import {
 
 export function HeroTicketSlider({
   onSelectConcert,
+  concerts,
 }: {
   onSelectConcert: (concertId: string) => void;
+  concerts?: CuratedConcert[];
 }) {
-  const slides: CuratedConcert[] = FEATURED_HERO_CONCERTS;
+  const slides: CuratedConcert[] =
+    concerts && concerts.length > 0
+      ? [
+          ...concerts,
+          ...FEATURED_HERO_CONCERTS.filter(
+            (c) => !concerts.some((live) => live.id === c.id),
+          ),
+        ]
+      : FEATURED_HERO_CONCERTS;
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [paused, setPaused] = useState(false);
   const dragStartX = useRef<number | null>(null);
 
-  const current = slides[index] || slides[0];
+  const safeIndex = index < slides.length ? index : 0;
+  const current = slides[safeIndex] || slides[0];
   const minPrice = Math.min(...current.tiers.map((t) => t.price));
 
   function goNext() {
@@ -39,7 +50,7 @@ export function HeroTicketSlider({
   }
 
   useEffect(() => {
-    if (paused) return;
+    if (paused || slides.length <= 1) return;
     const timer = setInterval(() => {
       setDirection(1);
       setIndex((prev) => (prev + 1) % slides.length);
@@ -79,24 +90,26 @@ export function HeroTicketSlider({
         <div className="cg-hero-frame-overlay" />
 
         {/* Left / Right Slide Arrows on Photo */}
-        <div className="cg-hero-slider-arrows">
-          <button
-            type="button"
-            onClick={goPrev}
-            aria-label="Konser sebelumnya"
-            className="cg-hero-arrow-btn"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            type="button"
-            onClick={goNext}
-            aria-label="Konser berikutnya"
-            className="cg-hero-arrow-btn"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
+        {slides.length > 1 && (
+          <div className="cg-hero-slider-arrows">
+            <button
+              type="button"
+              onClick={goPrev}
+              aria-label="Konser sebelumnya"
+              className="cg-hero-arrow-btn"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={goNext}
+              aria-label="Konser berikutnya"
+              className="cg-hero-arrow-btn"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
       </div>
 
       <article
@@ -141,23 +154,25 @@ export function HeroTicketSlider({
         </AnimatePresence>
 
         {/* Slide Indicator Dots */}
-        <div
-          className="cg-hero-slider-dots"
-          role="tablist"
-          aria-label="Pilih slide konser"
-        >
-          {slides.map((item, i) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={i === index}
-              aria-label={`Tampilkan ${item.title}`}
-              onClick={() => goTo(i)}
-              className={`cg-hero-dot ${i === index ? "active" : ""}`}
-            />
-          ))}
-        </div>
+        {slides.length > 1 && (
+          <div
+            className="cg-hero-slider-dots"
+            role="tablist"
+            aria-label="Pilih slide konser"
+          >
+            {slides.map((item, i) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={i === safeIndex}
+                aria-label={`Tampilkan ${item.title}`}
+                onClick={() => goTo(i)}
+                className={`cg-hero-dot ${i === safeIndex ? "active" : ""}`}
+              />
+            ))}
+          </div>
+        )}
       </article>
     </div>
   );

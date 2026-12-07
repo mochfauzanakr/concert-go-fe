@@ -19,6 +19,7 @@ import {
   CURATED_VENUES,
   type CuratedConcert,
 } from "@/lib/curatedConcerts";
+import { loadLiveBackendCatalog } from "@/lib/backend-events";
 import { AuthPopupModal } from "@/components/auth/AuthPopupModal";
 import { VisitorHeader } from "@/components/layout/VisitorHeader";
 import {
@@ -49,6 +50,37 @@ export function ConcertGoEditorialLanding() {
   const [city, setCity] = useState("all");
   const [genre, setGenre] = useState("all");
   const [sort, setSort] = useState("date");
+  const [liveConcerts, setLiveConcerts] = useState<CuratedConcert[] | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let active = true;
+    loadLiveBackendCatalog().then((res) => {
+      if (active && res.connected) {
+        setLiveConcerts(res.curated);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const sourceConcerts = useMemo(() => {
+    if (!liveConcerts || liveConcerts.length === 0) return CURATED_CONCERTS;
+    const liveIds = new Set(liveConcerts.map((c) => c.id));
+    return [
+      ...liveConcerts,
+      ...CURATED_CONCERTS.filter((c) => !liveIds.has(c.id)),
+    ];
+  }, [liveConcerts]);
+  const availableCities = useMemo(() => {
+    const citySet = new Set<string>(CURATED_CITIES);
+    for (const c of sourceConcerts) {
+      if (c.city) citySet.add(c.city);
+    }
+    return Array.from(citySet);
+  }, [sourceConcerts]);
 
   const [activeConcert, setActiveConcert] = useState<CuratedConcert | null>(
     null,
@@ -106,7 +138,7 @@ export function ConcertGoEditorialLanding() {
 
   const filteredConcerts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = CURATED_CONCERTS.filter((c) => {
+    const list = sourceConcerts.filter((c) => {
       const matchesSearch =
         !q ||
         c.title.toLowerCase().includes(q) ||
@@ -128,7 +160,7 @@ export function ConcertGoEditorialLanding() {
     });
 
     return list;
-  }, [search, city, genre, sort]);
+  }, [sourceConcerts, search, city, genre, sort]);
 
   // 3 Pola Baris Rekomendasi dengan de-duplikasi 4 kartu teratas agar tidak repetitif
   const rekomendasiConcerts = filteredConcerts;
@@ -178,7 +210,7 @@ export function ConcertGoEditorialLanding() {
   const filterKey = `${search}-${city}-${genre}-${sort}`;
 
   function openBookingFor(concertId: string) {
-    const found = CURATED_CONCERTS.find((c) => c.id === concertId);
+    const found = sourceConcerts.find((c) => c.id === concertId);
     if (found) setActiveConcert(found);
   }
 
@@ -227,9 +259,12 @@ export function ConcertGoEditorialLanding() {
           setAuthReturnTo(null);
           setAuthModalOpen(true);
         }}
-        onLoggedOut={() =>
-          showToast("Anda telah keluar dari akun Concert-Go.")
-        }
+        onLoggedOut={() => {
+          showToast("Anda telah keluar dari akun Concert-Go.");
+          setAuthInitialTab("login");
+          setAuthReturnTo(null);
+          setAuthModalOpen(true);
+        }}
       />
 
       <main>
@@ -240,7 +275,7 @@ export function ConcertGoEditorialLanding() {
               <div className="cg-eyebrow-pill">
                 <span className="cg-eyebrow-line" aria-hidden="true" />
                 <span>
-                  Kurasi Musim 2026–2027 · {CURATED_CONCERTS.length} Konser Aktif
+                  Kurasi Musim 2026–2027 · {sourceConcerts.length} Konser Aktif
                 </span>
               </div>
               <h1 className="cg-hero-title">
@@ -261,21 +296,21 @@ export function ConcertGoEditorialLanding() {
                   href={detailBase}
                   className="cg-btn cg-btn-secondary cg-btn-lg"
                 >
-                  Lihat Semua ({CURATED_CONCERTS.length} Tiket)
+                  Lihat Semua ({sourceConcerts.length} Tiket)
                 </Link>
               </div>
 
               <div className="cg-hero-metrics">
                 <div>
                   <span className="cg-metric-value">
-                    {CURATED_CONCERTS.length}
+                    {sourceConcerts.length}
                   </span>
-                  <span className="cg-metric-label">Konser Terkurasi</span>
+                  <span className="cg-metric-label">Konser Aktif</span>
                 </div>
                 <div className="cg-metric-divider" aria-hidden="true" />
                 <div>
                   <span className="cg-metric-value">
-                    {CURATED_CITIES.length}
+                    {availableCities.length}
                   </span>
                   <span className="cg-metric-label">Kota di Indonesia</span>
                 </div>
@@ -287,7 +322,10 @@ export function ConcertGoEditorialLanding() {
               </div>
             </div>
 
-            <HeroTicketSlider onSelectConcert={openBookingFor} />
+            <HeroTicketSlider
+              onSelectConcert={openBookingFor}
+              concerts={liveConcerts !== null ? liveConcerts : undefined}
+            />
           </div>
         </section>
 
@@ -310,8 +348,8 @@ export function ConcertGoEditorialLanding() {
                 <h2 className="cg-section-title">Jadwal Konser Pilihan</h2>
               </div>
               <p className="cg-section-desc">
-                Temukan {CURATED_CONCERTS.length} sesi live intim lintas 8 genre
-                musik Indonesia di {CURATED_CITIES.length} kota.
+                Temukan {sourceConcerts.length} konser aktif di{" "}
+                {availableCities.length} kota.
               </p>
             </div>
 
@@ -341,9 +379,9 @@ export function ConcertGoEditorialLanding() {
                     className="cg-select"
                   >
                     <option value="all">
-                      Semua Kota ({CURATED_CITIES.length})
+                      Semua Kota ({availableCities.length})
                     </option>
-                    {CURATED_CITIES.map((c) => (
+                    {availableCities.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
@@ -372,7 +410,7 @@ export function ConcertGoEditorialLanding() {
                 </strong>{" "}
                 dari{" "}
                 <strong className="text-[var(--brown-espresso)]">
-                  {CURATED_CONCERTS.length}
+                  {sourceConcerts.length}
                 </strong>{" "}
                 tiket konser (
                 {genre === "all" ? "semua genre Indonesia" : `genre ${genre}`})
@@ -409,7 +447,7 @@ export function ConcertGoEditorialLanding() {
                 </h3>
                 <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--brown-mocha)]">
                   Coba ubah kata kunci pencarian, kota, atau pilih kembali semua
-                  genre untuk melihat ke-{CURATED_CONCERTS.length} tiket konser.
+                  genre untuk melihat {sourceConcerts.length} tiket konser.
                 </p>
                 <button
                   type="button"
@@ -452,7 +490,7 @@ export function ConcertGoEditorialLanding() {
                     </h2>
                     <p className="cg-promo-banner-desc">
                       Masukkan kode voucher di samping saat checkout untuk
-                      diskon langsung di seluruh {CURATED_CONCERTS.length}{" "}
+                      diskon langsung di seluruh {sourceConcerts.length}{" "}
                       konser aktif — tanpa minimum transaksi.
                     </p>
                     <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -521,24 +559,26 @@ export function ConcertGoEditorialLanding() {
                 </div>
 
                 {/* Baris 2: Paling Populer & Sedang Tren (dengan badge peringkat #1-#4) */}
-                <ConcertCarouselRow
-                  key={`pop-${filterKey}`}
-                  id="populer"
-                  accent="flame"
-                  title={
-                    genre === "all"
-                      ? "Konser Paling Populer"
-                      : `${genre} Paling Populer`
-                  }
-                  subtitle="Tiket dengan permintaan tertinggi dan kuota kursi yang paling cepat habis pekan ini."
-                  items={toCarouselItems(populerConcerts)}
-                  itemsPerSlide={4}
-                  columns={4}
-                  showRankBadge
-                  viewAllHref={detailBase}
-                  viewAllLabel="Lihat Semua"
-                  onWishlistToggle={handleWishlistToast}
-                />
+                {filteredConcerts.length > 1 && (
+                  <ConcertCarouselRow
+                    key={`pop-${filterKey}`}
+                    id="populer"
+                    accent="flame"
+                    title={
+                      genre === "all"
+                        ? "Konser Paling Populer"
+                        : `${genre} Paling Populer`
+                    }
+                    subtitle="Tiket dengan permintaan tertinggi dan kuota kursi yang paling cepat habis pekan ini."
+                    items={toCarouselItems(populerConcerts)}
+                    itemsPerSlide={4}
+                    columns={4}
+                    showRankBadge
+                    viewAllHref={detailBase}
+                    viewAllLabel="Lihat Semua"
+                    onWishlistToggle={handleWishlistToast}
+                  />
+                )}
 
                 {/* Strip Variasi: Promotor Resmi & Jelajah Berdasarkan Kota */}
                 <PromoterAndCityStrip
@@ -559,23 +599,25 @@ export function ConcertGoEditorialLanding() {
                 />
 
                 {/* Baris 3: Paling Banyak Difavoritkan */}
-                <ConcertCarouselRow
-                  key={`fav-${filterKey}`}
-                  id="difavoritkan"
-                  accent="heart"
-                  title={
-                    genre === "all"
-                      ? "Konser Terfavorit Penonton"
-                      : `${genre} Terfavorit`
-                  }
-                  subtitle="Pertunjukan unggulan yang paling banyak disimpan ke wishlist oleh penikmat konser."
-                  items={toCarouselItems(favoritConcerts)}
-                  itemsPerSlide={4}
-                  columns={4}
-                  viewAllHref={detailBase}
-                  viewAllLabel="Lihat Semua"
-                  onWishlistToggle={handleWishlistToast}
-                />
+                {filteredConcerts.length > 1 && (
+                  <ConcertCarouselRow
+                    key={`fav-${filterKey}`}
+                    id="difavoritkan"
+                    accent="heart"
+                    title={
+                      genre === "all"
+                        ? "Konser Terfavorit Penonton"
+                        : `${genre} Terfavorit`
+                    }
+                    subtitle="Pertunjukan unggulan yang paling banyak disimpan ke wishlist oleh penikmat konser."
+                    items={toCarouselItems(favoritConcerts)}
+                    itemsPerSlide={4}
+                    columns={4}
+                    viewAllHref={detailBase}
+                    viewAllLabel="Lihat Semua"
+                    onWishlistToggle={handleWishlistToast}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -776,8 +818,9 @@ export function ConcertGoEditorialLanding() {
         concert={activeConcert}
         onClose={() => setActiveConcert(null)}
         onSuccess={() => setTicketsModalOpen(true)}
-        onOpenAuth={() => {
+        onOpenAuth={(targetPath) => {
           setAuthInitialTab("login");
+          setAuthReturnTo(targetPath || null);
           setAuthModalOpen(true);
         }}
         onToast={showToast}

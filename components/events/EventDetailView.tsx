@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +19,16 @@ import {
 import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 import { eventById, fullDate, money, remainingSeats } from "@/lib/domain/model";
 import { useFavoritesStore } from "@/lib/store";
+import { mapBackendEventDetail } from "@/lib/backend-events";
+import { eventService } from "@/services/event.service";
+import { ticketService } from "@/services/ticket.service";
+import type { PlatformEvent } from "@/lib/domain/types";
+import {
+  isPricingPhaseCurrentlyActive,
+  isUuid,
+  parseDecimal,
+  type BackendTicketType,
+} from "@/types/order.types";
 import {
   ActionLink,
   Badge,
@@ -48,13 +58,53 @@ export function EventDetailView({
   const { favoriteIds, toggleFavorite } = useFavoritesStore();
   const [selectedTier, setSelectedTier] = useState("");
   const [qty, setQty] = useState(1);
+  const [backendEvent, setBackendEvent] = useState<PlatformEvent | null>(null);
+  const [backendTicketTypes, setBackendTicketTypes] = useState<
+    BackendTicketType[]
+  >([]);
+  const [loadingBackend, setLoadingBackend] = useState(() => isUuid(id));
+
+  useEffect(() => {
+    if (!isUuid(id)) {
+      setBackendEvent(null);
+      setBackendTicketTypes([]);
+      setLoadingBackend(false);
+      return;
+    }
+    let active = true;
+    setLoadingBackend(true);
+    Promise.all([
+      eventService.getEventById(id),
+      ticketService.getEventTicketTypes(id).catch(() => ({ data: [] as BackendTicketType[] })),
+    ])
+      .then(([evRes, ttRes]) => {
+        if (!active) return;
+        const tts = Array.isArray(ttRes.data) ? ttRes.data : [];
+        setBackendTicketTypes(tts);
+        if (evRes.data) {
+          setBackendEvent(mapBackendEventDetail(evRes.data, tts));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setBackendEvent(null);
+          setBackendTicketTypes([]);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingBackend(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const backHref = publicView ? "/events" : "/user/events";
 
-  const body = !ready ? (
+  const body = !ready || loadingBackend ? (
     <Loading />
   ) : (() => {
-    const event = eventById(store.events, id);
+    const event = backendEvent || eventById(store.events, id);
     if (!event) {
       return (
         <Empty
@@ -65,13 +115,28 @@ export function EventDetailView({
       );
     }
 
+    const isBackend = Boolean(backendEvent && isUuid(event.id));
     const activeTierName =
       selectedTier || event.ticketTiers[0]?.name || "Regular";
     const activeTier =
       event.ticketTiers.find((t) => t.name === activeTierName) ||
       event.ticketTiers[0];
-    const tierSeats = remainingSeats(event, store.orders, activeTier?.name);
-    const totalSeats = remainingSeats(event, store.orders);
+    const matchedBackendTT = isBackend
+      ? backendTicketTypes.find((tt) => tt.name === activeTier?.name) ||
+        backendTicketTypes[0]
+      : undefined;
+    const matchedBackendPhase = matchedBackendTT
+      ? matchedBackendTT.pricingPhases.find((p) =>
+          isPricingPhaseCurrentlyActive(p),
+        ) || matchedBackendTT.pricingPhases[0]
+      : undefined;
+    const tierSeats = matchedBackendTT
+      ? Math.max(0, matchedBackendTT.availableCount)
+      : remainingSeats(event, store.orders, activeTier?.name);
+    const totalSeats = isBackend
+      ? Math.max(0, event.capacity)
+      : remainingSeats(event, store.orders);
+    const maxOrderQty = isBackend ? 5 : 4;
     const isFav = favoriteIds.includes(event.id);
     const canOrder = event.status === "published" && tierSeats > 0;
 
@@ -85,7 +150,14 @@ export function EventDetailView({
       .slice(0, 3);
 
     function goToCheckout() {
-      const target = `/user/checkout?event=${encodeURIComponent(event!.id)}&tier=${encodeURIComponent(activeTier.name)}&qty=${qty}`;
+      const params = new URLSearchParams({
+        event: event!.id,
+        tier: activeTier.name,
+        qty: String(qty),
+      });
+      if (matchedBackendTT) params.set("ticketTypeId", matchedBackendTT.id);
+      if (matchedBackendPhase) params.set("phaseId", matchedBackendPhase.id);
+      const target = `/user/checkout?${params.toString()}`;
       if (!user) {
         router.push(`/?auth=login&returnTo=${encodeURIComponent(target)}`);
       } else {
@@ -296,7 +368,7 @@ export function EventDetailView({
                   Pilih Zona &amp; Tiket
                 </h2>
                 <span className="rounded-full bg-[var(--bg-cream-secondary)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--brown-mocha)]">
-                  Maks. 4 / order
+                  Maks. {maxOrderQty} / order
                 </span>
               </div>
 
@@ -307,7 +379,20 @@ export function EventDetailView({
 
                 <div className="space-y-2">
                   {event.ticketTiers.map((tier) => {
-                    const seats = remainingSeats(event, store.orders, tier.name);
+                    const matchedTT = isBackend
+                      ? backendTicketTypes.find((tt) => tt.name === tier.name)
+                      : undefined;
+                    const seats = matchedTT
+                      ? Math.max(0, matchedTT.availableCount)
+                      : remainingSeats(event, store.orders, tier.name);
+                    const matchedPhase = matchedTT
+                      ? matchedTT.pricingPhases.find((p) =>
+                          isPricingPhaseCurrentlyActive(p),
+                        ) || matchedTT.pricingPhases[0]
+                      : undefined;
+                    const displayPrice = matchedPhase
+                      ? parseDecimal(matchedPhase.price)
+                      : tier.price;
                     const selected = activeTier?.name === tier.name;
                     return (
                       <button
@@ -325,7 +410,7 @@ export function EventDetailView({
                           </small>
                         </div>
                         <span className="font-mono text-sm font-bold text-[var(--brown-espresso)]">
-                          {money(tier.price)}
+                          {money(displayPrice)}
                         </span>
                       </button>
                     );
@@ -372,7 +457,9 @@ export function EventDetailView({
                     type="button"
                     aria-label="Tambah tiket"
                     onClick={() =>
-                      setQty((n) => Math.min(4, Math.max(1, tierSeats), n + 1))
+                      setQty((n) =>
+                        Math.min(maxOrderQty, Math.max(1, tierSeats), n + 1),
+                      )
                     }
                     className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream-card)] font-bold hover:bg-[var(--bg-cream-muted)]"
                   >

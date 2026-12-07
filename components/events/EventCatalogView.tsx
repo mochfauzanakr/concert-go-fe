@@ -7,6 +7,7 @@ import { Check, Copy, Search } from "lucide-react";
 import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 import { remainingSeats } from "@/lib/domain/model";
 import type { PlatformEvent } from "@/lib/domain/types";
+import { loadLiveBackendCatalog } from "@/lib/backend-events";
 import { INDONESIAN_GENRES } from "@/lib/curatedConcerts";
 import { useFavoritesStore } from "@/lib/store";
 import {
@@ -42,17 +43,38 @@ export function EventCatalogView({
   const [genre, setGenre] = useState("all");
   const [sort, setSort] = useState("date");
   const [promoCopied, setPromoCopied] = useState(false);
+  const [backendEvents, setBackendEvents] = useState<PlatformEvent[] | null>(
+    null,
+  );
 
   useEffect(() => {
     setQuery(urlQuery);
   }, [urlQuery]);
+
+  useEffect(() => {
+    let active = true;
+    loadLiveBackendCatalog().then((res) => {
+      if (active && res.connected) {
+        setBackendEvents(res.platform);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const detailBase = publicView ? "/events" : "/user/events";
 
   const content = !ready ? (
     <Loading />
   ) : (() => {
-    const published = store.events.filter((e) => e.status === "published");
+    const liveList = backendEvents ?? [];
+    const liveIds = new Set(liveList.map((e) => e.id));
+    const sourceEvents = [
+      ...liveList,
+      ...store.events.filter((e) => !liveIds.has(e.id)),
+    ];
+    const published = sourceEvents.filter((e) => e.status === "published");
     const cities = Array.from(new Set(published.map((e) => e.city))).sort();
     const filtered = published
       .filter(
@@ -362,20 +384,22 @@ export function EventCatalogView({
             </div>
 
             {/* Baris 2: Paling Populer & Sedang Tren (9 kartu + badge #1-#9) */}
-            <ConcertCarouselRow
-              key={`cat-pop-${filterKey}`}
-              id="populer"
-              accent="flame"
-              title={
-                genre === "all"
-                  ? "Konser Paling Populer"
-                  : `${genre} Paling Populer`
-              }
-              subtitle="Tiket dengan tingkat penjualan tertinggi yang paling cepat ludes pekan ini."
-              items={toCarouselItems(populerEvents)}
-              itemsPerSlide={9}
-              showRankBadge
-            />
+            {filtered.length > 1 && (
+              <ConcertCarouselRow
+                key={`cat-pop-${filterKey}`}
+                id="populer"
+                accent="flame"
+                title={
+                  genre === "all"
+                    ? "Konser Paling Populer"
+                    : `${genre} Paling Populer`
+                }
+                subtitle="Tiket dengan tingkat penjualan tertinggi yang paling cepat ludes pekan ini."
+                items={toCarouselItems(populerEvents)}
+                itemsPerSlide={9}
+                showRankBadge
+              />
+            )}
 
             {/* Pemisah Visual: Promotor Pilihan & Destinasi Kota */}
             <PromoterAndCityStrip
@@ -390,19 +414,21 @@ export function EventCatalogView({
             />
 
             {/* Baris 3: Paling Banyak Difavoritkan */}
-            <ConcertCarouselRow
-              key={`cat-fav-${filterKey}`}
-              id="difavoritkan"
-              accent="heart"
-              title={
-                genre === "all"
-                  ? "Konser Terfavorit Penonton"
-                  : `${genre} Terfavorit`
-              }
-              subtitle="Pertunjukan yang paling diminati dan paling banyak masuk daftar wishlist."
-              items={toCarouselItems(favoritEvents)}
-              itemsPerSlide={9}
-            />
+            {filtered.length > 1 && (
+              <ConcertCarouselRow
+                key={`cat-fav-${filterKey}`}
+                id="difavoritkan"
+                accent="heart"
+                title={
+                  genre === "all"
+                    ? "Konser Terfavorit Penonton"
+                    : `${genre} Terfavorit`
+                }
+                subtitle="Pertunjukan yang paling diminati dan paling banyak masuk daftar wishlist."
+                items={toCarouselItems(favoritEvents)}
+                itemsPerSlide={9}
+              />
+            )}
           </div>
         )}
       </>

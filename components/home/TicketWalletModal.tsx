@@ -1,10 +1,34 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Calendar, MapPin } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { usePlatformStore } from "@/lib/store/platformStore";
 import { eventById, money } from "@/lib/domain/model";
+import {
+  hasBackendSession,
+  mapBackendEventListItem,
+} from "@/lib/backend-events";
+import { eventService } from "@/services/event.service";
+import { orderService } from "@/services/order.service";
+import {
+  parseDecimal,
+  type OrderDetailResponse,
+} from "@/types/order.types";
+import type { PlatformEvent } from "@/lib/domain/types";
+
+interface ModalTicketItem {
+  id: string;
+  eventId: string;
+  code: string;
+  qrValue: string;
+  holder: string;
+  tier: string;
+  method: string;
+  total: number;
+  usedAt: string | null;
+}
 
 export function TicketWalletModal({
   open,
@@ -13,11 +37,111 @@ export function TicketWalletModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const tickets = usePlatformStore((s) => s.tickets);
-  const orders = usePlatformStore((s) => s.orders);
-  const events = usePlatformStore((s) => s.events);
+  const localTickets = usePlatformStore((s) => s.tickets);
+  const localOrders = usePlatformStore((s) => s.orders);
+  const localEvents = usePlatformStore((s) => s.events);
+
+  const [backendTickets, setBackendTickets] = useState<ModalTicketItem[] | null>(
+    null,
+  );
+  const [backendEventMap, setBackendEventMap] = useState<
+    Record<string, PlatformEvent>
+  >({});
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!hasBackendSession()) {
+      setBackendTickets(null);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    Promise.all([
+      orderService.getMyOrders({ status: "PAID", limit: 50 }),
+      eventService.getEvents({ limit: 50 }).catch(() => ({ data: [] })),
+    ])
+      .then(async ([ordersRes, eventsRes]) => {
+        if (!active) return;
+        const paidSummaries = Array.isArray(ordersRes.data)
+          ? ordersRes.data
+          : [];
+        const details = await Promise.all(
+          paidSummaries.map((o) =>
+            orderService
+              .getOrderDetail(o.id)
+              .then((r) => r.data)
+              .catch(() => null),
+          ),
+        );
+        const validDetails = details.filter(
+          (d): d is OrderDetailResponse => Boolean(d),
+        );
+        const flattened: ModalTicketItem[] = [];
+        for (const ord of validDetails) {
+          const itemMap = new Map(
+            ord.items.map((i) => [
+              i.id,
+              `${i.ticketTypeName} · ${i.pricingPhaseName}`,
+            ]),
+          );
+          for (const tk of ord.tickets || []) {
+            flattened.push({
+              id: tk.id,
+              eventId: ord.eventId,
+              code: tk.ticketCode,
+              qrValue: tk.qrToken || tk.ticketCode,
+              holder: ord.buyerEmail,
+              tier: itemMap.get(tk.orderItemId) || "E-Ticket Resmi",
+              method: ord.payment?.paymentMethod || "Midtrans",
+              total: parseDecimal(ord.totalAmount),
+              usedAt:
+                tk.checkedInAt ||
+                (tk.status === "USED" ? ord.updatedAt : null),
+            });
+          }
+        }
+        const evMap: Record<string, PlatformEvent> = {};
+        if (Array.isArray(eventsRes.data)) {
+          for (const ev of eventsRes.data) {
+            evMap[ev.id] = mapBackendEventListItem(ev);
+          }
+        }
+        if (active) {
+          setBackendTickets(flattened);
+          setBackendEventMap(evMap);
+        }
+      })
+      .catch(() => {
+        if (active) setBackendTickets(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   if (!open) return null;
+
+  const tickets: ModalTicketItem[] =
+    backendTickets !== null
+      ? backendTickets
+      : localTickets.map((t) => {
+          const ord = localOrders.find((o) => o.id === t.orderId);
+          return {
+            id: t.id,
+            eventId: t.eventId,
+            code: t.code,
+            qrValue: t.code,
+            holder: t.holder,
+            tier: t.tier,
+            method: ord?.method || "QRIS",
+            total: ord?.total ?? 0,
+            usedAt: t.usedAt,
+          };
+        });
 
   return (
     <div
@@ -83,7 +207,20 @@ export function TicketWalletModal({
           </Link>
         </div>
 
-        {tickets.length === 0 ? (
+        {loading ? (
+          <div
+            style={{
+              textAlign: "center",
+              padding: "2.5rem 1.25rem",
+              borderRadius: 16,
+              background: "var(--bg-cream-secondary)",
+            }}
+          >
+            <p style={{ margin: 0, color: "var(--brown-mocha)" }}>
+              Memuat E-Ticket dari server...
+            </p>
+          </div>
+        ) : tickets.length === 0 ? (
           <div
             style={{
               textAlign: "center",
@@ -107,8 +244,8 @@ export function TicketWalletModal({
             }}
           >
             {tickets.map((t) => {
-              const ev = eventById(events, t.eventId);
-              const ord = orders.find((o) => o.id === t.orderId);
+              const ev =
+                backendEventMap[t.eventId] || eventById(localEvents, t.eventId);
               return (
                 <article key={t.id} className="cg-eticket-stub">
                   <div className="cg-eticket-main">
@@ -160,12 +297,24 @@ export function TicketWalletModal({
                         margin: "0 0 0.85rem",
                       }}
                     >
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                        }}
+                      >
                         <MapPin size={13} color="#B87A4B" />
                         {ev ? `${ev.venue}, ${ev.city}` : "Venue Resmi"}
                       </span>
                       {ev && (
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.3rem",
+                          }}
+                        >
                           <Calendar size={13} color="#B87A4B" />
                           {ev.date} • {ev.time}
                         </span>
@@ -216,7 +365,7 @@ export function TicketWalletModal({
                         >
                           Pembayaran
                         </span>
-                        <strong>{ord?.method || "QRIS"}</strong>
+                        <strong>{t.method}</strong>
                       </div>
                       <div>
                         <span
@@ -230,7 +379,7 @@ export function TicketWalletModal({
                           Total Pesanan
                         </span>
                         <strong className="cg-mono-tag">
-                          {ord ? money(ord.total) : "Lunas"}
+                          {t.total > 0 ? money(t.total) : "Lunas"}
                         </strong>
                       </div>
                     </div>
@@ -245,7 +394,7 @@ export function TicketWalletModal({
                       }}
                     >
                       <QRCodeSVG
-                        value={t.code}
+                        value={t.qrValue}
                         size={92}
                         bgColor="#FAF6F0"
                         fgColor="#2A1C14"

@@ -2,9 +2,12 @@ import { TicketDetailView } from "@/components/tickets/TicketsWalletView";
 
 export default async function TicketDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ orderId?: string }>;
 }) {
   const { id } = await params;
-  return <TicketDetailView id={id} />;
+  const { orderId } = await searchParams;
+  return <TicketDetailView id={id} orderId={orderId} />;
 }

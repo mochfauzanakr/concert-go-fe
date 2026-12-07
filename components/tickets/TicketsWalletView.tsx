@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -9,12 +9,25 @@ import {
   Copy,
   MapPin,
   Printer,
+  RefreshCw,
   Search,
   ShieldCheck,
   Ticket,
 } from "lucide-react";
 import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 import { dateTime, eventById, fullDate } from "@/lib/domain/model";
+import {
+  hasBackendSession,
+  mapBackendEventDetail,
+  mapBackendEventListItem,
+} from "@/lib/backend-events";
+import { eventService } from "@/services/event.service";
+import { orderService } from "@/services/order.service";
+import {
+  isUuid,
+  type OrderDetailResponse,
+} from "@/types/order.types";
+import type { PlatformEvent } from "@/lib/domain/types";
 import {
   ActionLink,
   Badge,
@@ -26,6 +39,52 @@ import {
 } from "@/components/ui/PlatformUI";
 import { EditorialPageHero } from "@/components/ui/EditorialPageHero";
 
+interface UnifiedWalletTicket {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  eventId: string;
+  code: string;
+  qrValue: string;
+  holder: string;
+  tier: string;
+  usedAt: string | null;
+  revoked?: boolean;
+  isBackend: boolean;
+}
+
+function flattenBackendOrderTickets(
+  orders: OrderDetailResponse[],
+): UnifiedWalletTicket[] {
+  const result: UnifiedWalletTicket[] = [];
+  for (const order of orders) {
+    const itemNameById = new Map(
+      order.items.map((i) => [
+        i.id,
+        `${i.ticketTypeName} · ${i.pricingPhaseName}`,
+      ]),
+    );
+    for (const tk of order.tickets || []) {
+      result.push({
+        id: tk.id,
+        orderId: order.id,
+        orderCode: order.orderCode,
+        eventId: order.eventId,
+        code: tk.ticketCode,
+        qrValue: tk.qrToken || tk.ticketCode,
+        holder: order.buyerEmail,
+        tier: itemNameById.get(tk.orderItemId) || "E-Ticket Resmi",
+        usedAt:
+          tk.checkedInAt ||
+          (tk.status === "USED" ? order.updatedAt : null),
+        revoked: tk.status === "REVOKED",
+        isBackend: true,
+      });
+    }
+  }
+  return result;
+}
+
 export function TicketsWalletView() {
   const ready = usePlatformReady();
   const store = usePlatformStore();
@@ -33,9 +92,60 @@ export function TicketsWalletView() {
     "all",
   );
   const [query, setQuery] = useState("");
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [backendTickets, setBackendTickets] = useState<
+    UnifiedWalletTicket[] | null
+  >(null);
+  const [backendEventMap, setBackendEventMap] = useState<
+    Record<string, PlatformEvent>
+  >({});
+  const [loadingBackend, setLoadingBackend] = useState(false);
 
-  if (!ready) {
+  const loadBackendTickets = useCallback(async () => {
+    if (!hasBackendSession()) {
+      setBackendTickets(null);
+      return;
+    }
+    setLoadingBackend(true);
+    try {
+      const [ordersRes, eventsRes] = await Promise.all([
+        orderService.getMyOrders({ status: "PAID", limit: 50 }),
+        eventService.getEvents({ limit: 50 }).catch(() => ({ data: [] })),
+      ]);
+      const paidSummaries = Array.isArray(ordersRes.data) ? ordersRes.data : [];
+      const details = await Promise.all(
+        paidSummaries.map((o) =>
+          orderService
+            .getOrderDetail(o.id)
+            .then((r) => r.data)
+            .catch(() => null),
+        ),
+      );
+      const validDetails = details.filter(
+        (d): d is OrderDetailResponse => Boolean(d),
+      );
+      setBackendTickets(flattenBackendOrderTickets(validDetails));
+
+      const evMap: Record<string, PlatformEvent> = {};
+      if (Array.isArray(eventsRes.data)) {
+        for (const ev of eventsRes.data) {
+          evMap[ev.id] = mapBackendEventListItem(ev);
+        }
+      }
+      setBackendEventMap(evMap);
+    } catch {
+      setBackendTickets(null);
+    } finally {
+      setLoadingBackend(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    void loadBackendTickets();
+  }, [ready, loadBackendTickets]);
+
+  if (!ready || (loadingBackend && backendTickets === null)) {
     return (
       <UserShell>
         <Loading />
@@ -43,38 +153,74 @@ export function TicketsWalletView() {
     );
   }
 
-  const activeCount = store.tickets.filter((t) => !t.usedAt).length;
-  const usedCount = store.tickets.filter((t) => Boolean(t.usedAt)).length;
+  const usingBackend = backendTickets !== null;
+  const tickets: UnifiedWalletTicket[] = usingBackend
+    ? backendTickets
+    : store.tickets.map((t) => ({
+        id: t.id,
+        orderId: t.orderId,
+        orderCode: t.orderId,
+        eventId: t.eventId,
+        code: t.code,
+        qrValue: t.code,
+        holder: t.holder,
+        tier: t.tier,
+        usedAt: t.usedAt,
+        isBackend: false,
+      }));
+
+  const activeCount = tickets.filter((t) => !t.usedAt && !t.revoked).length;
+  const usedCount = tickets.filter((t) => Boolean(t.usedAt)).length;
   const q = query.trim().toLowerCase();
 
-  const filtered = store.tickets.filter((ticket) => {
-    const ev = eventById(store.events, ticket.eventId);
+  const filtered = tickets.filter((ticket) => {
+    const ev =
+      backendEventMap[ticket.eventId] ||
+      eventById(store.events, ticket.eventId);
     const matchStatus =
       statusFilter === "all" ||
-      (statusFilter === "active" && !ticket.usedAt) ||
+      (statusFilter === "active" && !ticket.usedAt && !ticket.revoked) ||
       (statusFilter === "used" && Boolean(ticket.usedAt));
     const matchQuery =
       !q ||
-      `${ticket.code} ${ticket.holder} ${ticket.tier} ${ev?.title || ""} ${ev?.venue || ""}`
+      `${ticket.code} ${ticket.orderCode} ${ticket.holder} ${ticket.tier} ${ev?.title || ""} ${ev?.venue || ""}`
         .toLowerCase()
         .includes(q);
     return matchStatus && matchQuery;
   });
 
-  function copyCode(id: string, code: string) {
-    navigator.clipboard?.writeText(code).catch(() => {});
-    setCopiedId(id);
-    setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 2200);
+  function copyValue(key: string, value: string) {
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 2200);
   }
 
   return (
     <UserShell>
       <EditorialPageHero
-        eyebrow="Dompet Digital Concert-Go"
+        eyebrow={
+          usingBackend
+            ? "Dompet Digital · Terhubung Backend"
+            : "Dompet Digital Concert-Go"
+        }
         title="E-Ticket Saya"
         description="Tunjukkan kode QR bergaya klasik ini di pintu masuk venue untuk validasi instan oleh petugas gerbang Concert-Go."
         action={
           <div className="flex flex-wrap gap-2">
+            {usingBackend && (
+              <button
+                type="button"
+                onClick={() => void loadBackendTickets()}
+                disabled={loadingBackend}
+                className="cg-btn cg-btn-sm border border-[#D4A977]/35 bg-[#FAF6F0]/10 text-[#FAF6F0] hover:bg-[#FAF6F0]/20"
+              >
+                <RefreshCw
+                  size={13}
+                  className={loadingBackend ? "animate-spin" : ""}
+                />
+                Muat Ulang
+              </button>
+            )}
             <Link
               href="/user/orders"
               className="cg-btn cg-btn-sm border border-[#D4A977]/35 bg-[#FAF6F0]/10 text-[#FAF6F0] hover:bg-[#FAF6F0]/20"
@@ -92,7 +238,7 @@ export function TicketsWalletView() {
         stats={[
           {
             label: "Total E-Ticket",
-            value: `${store.tickets.length} Tiket`,
+            value: `${tickets.length} Tiket`,
             hint: "Tersimpan aman di dompet akun",
           },
           {
@@ -125,7 +271,7 @@ export function TicketsWalletView() {
           </label>
           <div className="flex flex-wrap gap-2">
             {[
-              ["all", `Semua (${store.tickets.length})`],
+              ["all", `Semua (${tickets.length})`],
               ["active", `Siap Pindai (${activeCount})`],
               ["used", `Sudah Check-In (${usedCount})`],
             ].map(([key, label]) => (
@@ -147,12 +293,12 @@ export function TicketsWalletView() {
       {filtered.length === 0 ? (
         <Empty
           title={
-            store.tickets.length === 0
+            tickets.length === 0
               ? "Belum ada E-Ticket aktif"
               : "Tidak ada E-Ticket yang cocok"
           }
           description={
-            store.tickets.length === 0
+            tickets.length === 0
               ? "Setelah pesanan tiket Anda dibayar, E-Ticket QR bergaya klasik akan langsung tersimpan di sini."
               : "Coba ubah filter status atau kata kunci pencarian tiket."
           }
@@ -161,26 +307,46 @@ export function TicketsWalletView() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           {filtered.map((ticket) => {
-            const event = eventById(store.events, ticket.eventId);
-            const isCopied = copiedId === ticket.id;
+            const event =
+              backendEventMap[ticket.eventId] ||
+              eventById(store.events, ticket.eventId);
+            const codeKey = `code:${ticket.id}`;
+            const qrKey = `qr:${ticket.id}`;
+            const detailHref = ticket.isBackend
+              ? `/user/tickets/${ticket.id}?orderId=${encodeURIComponent(ticket.orderId)}`
+              : `/user/tickets/${ticket.id}`;
             return (
               <article key={ticket.id} className="cg-eticket-stub">
                 <div className="cg-eticket-main flex flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge tone={ticket.usedAt ? "warn" : "success"}>
-                        {ticket.usedAt
-                          ? "Sudah Check-In"
-                          : "Aktif • Siap Pindai"}
+                      <Badge
+                        tone={
+                          ticket.revoked
+                            ? "danger"
+                            : ticket.usedAt
+                              ? "warn"
+                              : "success"
+                        }
+                      >
+                        {ticket.revoked
+                          ? "Dicabut"
+                          : ticket.usedAt
+                            ? "Sudah Check-In"
+                            : "Aktif • Siap Pindai"}
                       </Badge>
                       <button
                         type="button"
-                        onClick={() => copyCode(ticket.id, ticket.code)}
+                        onClick={() => copyValue(codeKey, ticket.code)}
                         title="Salin kode tiket"
                         className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-cream-secondary)] px-2.5 py-1 font-mono text-[11px] font-bold text-[var(--accent-terracotta)] transition hover:bg-[var(--bg-cream-muted)]"
                       >
                         {ticket.code}
-                        {isCopied ? <Check size={12} /> : <Copy size={12} />}
+                        {copiedKey === codeKey ? (
+                          <Check size={12} />
+                        ) : (
+                          <Copy size={12} />
+                        )}
                       </button>
                     </div>
                     <h2 className="font-serif text-xl font-bold text-[var(--brown-espresso)]">
@@ -211,7 +377,7 @@ export function TicketsWalletView() {
                       <span className="block text-[10px] uppercase text-[var(--brown-mocha)]">
                         Pemegang Tiket
                       </span>
-                      <strong className="text-[var(--brown-espresso)]">
+                      <strong className="break-all text-[var(--brown-espresso)]">
                         {ticket.holder}
                       </strong>
                     </div>
@@ -229,18 +395,34 @@ export function TicketsWalletView() {
                     <span className="font-mono text-[11px] text-[var(--brown-mocha)]">
                       {ticket.usedAt
                         ? `Check-in: ${dateTime(ticket.usedAt)}`
-                        : `Order ${ticket.orderId}`}
+                        : `Order ${ticket.orderCode}`}
                     </span>
-                    <ActionLink href={`/user/tickets/${ticket.id}`} secondary>
-                      Lihat &amp; Cetak
-                    </ActionLink>
+                    <div className="flex flex-wrap gap-2">
+                      {ticket.isBackend && (
+                        <button
+                          type="button"
+                          onClick={() => copyValue(qrKey, ticket.qrValue)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream-secondary)] px-3 py-1.5 font-mono text-[11px] font-bold text-[var(--brown-espresso)] hover:bg-[var(--bg-cream-muted)]"
+                        >
+                          {copiedKey === qrKey ? (
+                            <Check size={12} />
+                          ) : (
+                            <Copy size={12} />
+                          )}
+                          {copiedKey === qrKey ? "Tersalin" : "QR Token"}
+                        </button>
+                      )}
+                      <ActionLink href={detailHref} secondary>
+                        Lihat &amp; Cetak
+                      </ActionLink>
+                    </div>
                   </div>
                 </div>
 
                 <div className="cg-eticket-qr-pane">
                   <div className="mb-2 rounded-xl bg-[var(--bg-cream-primary)] p-2.5">
                     <QRCodeSVG
-                      value={ticket.code}
+                      value={ticket.qrValue}
                       size={96}
                       bgColor="#FAF6F0"
                       fgColor="#2A1C14"
@@ -294,11 +476,83 @@ export function TicketsWalletView() {
   );
 }
 
-export function TicketDetailView({ id }: { id: string }) {
+export function TicketDetailView({
+  id,
+  orderId,
+}: {
+  id: string;
+  orderId?: string;
+}) {
   const ready = usePlatformReady();
   const store = usePlatformStore();
+  const isBackendTicket = isUuid(id);
+  const [backendTicket, setBackendTicket] =
+    useState<UnifiedWalletTicket | null>(null);
+  const [backendEvent, setBackendEvent] = useState<PlatformEvent | null>(null);
+  const [loadingBackend, setLoadingBackend] = useState(() => isBackendTicket);
+  const [copiedToken, setCopiedToken] = useState(false);
 
-  if (!ready) {
+  useEffect(() => {
+    if (!isBackendTicket) {
+      setBackendTicket(null);
+      setBackendEvent(null);
+      setLoadingBackend(false);
+      return;
+    }
+    let active = true;
+    setLoadingBackend(true);
+
+    async function load() {
+      try {
+        let matchedOrder: OrderDetailResponse | null = null;
+        if (orderId && isUuid(orderId)) {
+          const res = await orderService.getOrderDetail(orderId);
+          if (res.data?.tickets?.some((t) => t.id === id)) {
+            matchedOrder = res.data;
+          }
+        }
+        if (!matchedOrder) {
+          const listRes = await orderService.getMyOrders({
+            status: "PAID",
+            limit: 50,
+          });
+          const summaries = Array.isArray(listRes.data) ? listRes.data : [];
+          for (const summary of summaries) {
+            const detailRes = await orderService
+              .getOrderDetail(summary.id)
+              .catch(() => null);
+            if (detailRes?.data?.tickets?.some((t) => t.id === id)) {
+              matchedOrder = detailRes.data;
+              break;
+            }
+          }
+        }
+        if (!active || !matchedOrder) return;
+        const flat = flattenBackendOrderTickets([matchedOrder]);
+        const found = flat.find((t) => t.id === id) || null;
+        setBackendTicket(found);
+        if (found) {
+          const evRes = await eventService
+            .getEventById(found.eventId)
+            .catch(() => null);
+          if (active && evRes?.data) {
+            setBackendEvent(mapBackendEventDetail(evRes.data, []));
+          }
+        }
+      } catch {
+        if (active) setBackendTicket(null);
+      } finally {
+        if (active) setLoadingBackend(false);
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [id, isBackendTicket, orderId]);
+
+  if (!ready || loadingBackend) {
     return (
       <UserShell>
         <Loading />
@@ -306,7 +560,24 @@ export function TicketDetailView({ id }: { id: string }) {
     );
   }
 
-  const ticket = store.tickets.find((t) => t.id === id);
+  const localTicket = store.tickets.find((t) => t.id === id);
+  const ticket: UnifiedWalletTicket | null = isBackendTicket
+    ? backendTicket
+    : localTicket
+      ? {
+          id: localTicket.id,
+          orderId: localTicket.orderId,
+          orderCode: localTicket.orderId,
+          eventId: localTicket.eventId,
+          code: localTicket.code,
+          qrValue: localTicket.code,
+          holder: localTicket.holder,
+          tier: localTicket.tier,
+          usedAt: localTicket.usedAt,
+          isBackend: false,
+        }
+      : null;
+
   if (!ticket) {
     return (
       <UserShell>
@@ -321,7 +592,7 @@ export function TicketDetailView({ id }: { id: string }) {
     );
   }
 
-  const event = eventById(store.events, ticket.eventId);
+  const event = backendEvent || eventById(store.events, ticket.eventId);
 
   return (
     <UserShell>
@@ -332,9 +603,26 @@ export function TicketDetailView({ id }: { id: string }) {
           description={`Kode tiket ${ticket.code} · Atas nama ${ticket.holder}`}
           back={{ href: "/user/tickets", label: "Kembali ke Dompet E-Ticket" }}
           action={
-            <Button tone="caramel" onClick={() => window.print()}>
-              <Printer size={15} /> Cetak E-Ticket
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {ticket.isBackend && (
+                <Button
+                  tone="secondary"
+                  onClick={() => {
+                    navigator.clipboard
+                      ?.writeText(ticket.qrValue)
+                      .catch(() => {});
+                    setCopiedToken(true);
+                    setTimeout(() => setCopiedToken(false), 2200);
+                  }}
+                >
+                  {copiedToken ? <Check size={15} /> : <Copy size={15} />}
+                  {copiedToken ? "QR Token Tersalin" : "Salin QR Token"}
+                </Button>
+              )}
+              <Button tone="caramel" onClick={() => window.print()}>
+                <Printer size={15} /> Cetak E-Ticket
+              </Button>
+            </div>
           }
         />
       </div>
@@ -343,8 +631,20 @@ export function TicketDetailView({ id }: { id: string }) {
         <article className="cg-eticket-stub">
           <div className="cg-eticket-main space-y-5 p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Badge tone={ticket.usedAt ? "warn" : "success"}>
-                {ticket.usedAt ? "Sudah Digunakan" : "Aktif • Siap Pindai"}
+              <Badge
+                tone={
+                  ticket.revoked
+                    ? "danger"
+                    : ticket.usedAt
+                      ? "warn"
+                      : "success"
+                }
+              >
+                {ticket.revoked
+                  ? "Dicabut"
+                  : ticket.usedAt
+                    ? "Sudah Digunakan"
+                    : "Aktif • Siap Pindai"}
               </Badge>
               <span className="inline-flex items-center gap-1.5 font-mono text-sm font-bold text-[var(--accent-terracotta)]">
                 <Ticket size={14} /> {ticket.code}
@@ -381,7 +681,7 @@ export function TicketDetailView({ id }: { id: string }) {
                 <span className="block text-[11px] uppercase tracking-wider text-[var(--brown-mocha)]">
                   Pemegang Tiket
                 </span>
-                <strong>{ticket.holder}</strong>
+                <strong className="break-all">{ticket.holder}</strong>
               </div>
               <div>
                 <span className="block text-[11px] uppercase tracking-wider text-[var(--brown-mocha)]">
@@ -400,7 +700,7 @@ export function TicketDetailView({ id }: { id: string }) {
           <div className="cg-eticket-qr-pane p-7">
             <div className="mb-3 rounded-2xl bg-[var(--bg-cream-primary)] p-3.5">
               <QRCodeSVG
-                value={ticket.code}
+                value={ticket.qrValue}
                 size={140}
                 bgColor="#FAF6F0"
                 fgColor="#2A1C14"

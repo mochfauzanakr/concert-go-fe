@@ -4,48 +4,112 @@ import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSessionState } from "@/lib/session-state";
-import { syncSessionProfile } from "@/lib/session";
+import { landingPathForRole, syncSessionProfile } from "@/lib/session";
 
-/** UI guard only. Backend authorization remains authoritative for every API. */
-export default function SessionAccess({ children, roles }: { children: ReactNode; roles: number[] }) {
-  const { status, user, error, demo } = useSessionState();
+/**
+ * Penjaga akses berbasis peran:
+ * - Route Front Office (/user/*) yang belum login -> membuka Pop-Up Login di /?auth=login&returnTo=...
+ * - Route Back Office (/admin/*, /organizer, /staff/*) yang belum login -> mengarahkan ke /admin/login?returnTo=...
+ */
+export default function SessionAccess({
+  children,
+  roles,
+}: {
+  children: ReactNode;
+  roles: number[];
+}) {
+  const { status, user, error } = useSessionState();
   const pathname = usePathname();
   const router = useRouter();
-  useEffect(() => {
-    if ((new URLSearchParams(window.location.search).get("preview") === "demo" || sessionStorage.getItem("concertgo_demo_preview") === "true") && !demo) {
-      sessionStorage.setItem("concertgo_demo_preview", "true");
-      useSessionState.setState({ demo: true });
-      return;
-    }
-    const current = useSessionState.getState();
-    if (current.status === "guest" && !current.demo) {
-      router.replace(`/sign-in?returnTo=${encodeURIComponent(pathname + window.location.search)}`);
-    }
-  }, [status, demo, pathname, router]);
 
-  if (demo) return <>
-    <div role="status" className="border-b border-theme-border bg-theme-card p-3 text-center text-sm text-theme-text">
-      Pratinjau demo — data operasional hanya tersimpan di browser, bukan akun backend.
-      <button className="ml-3 underline" onClick={() => {
-        sessionStorage.removeItem("concertgo_demo_preview");
-        window.history.replaceState(null, "", "/");
-        useSessionState.setState({ demo: false });
-        router.replace("/");
-      }}>Keluar dari demo</button>
-    </div>
-    {children}
-  </>;
-  if (status === "loading" || status === "guest") return <main className="p-10 text-center" role="status">Memeriksa sesi akun...</main>;
-  if (status === "unavailable") return <main className="p-10 text-center">
-    <h1 className="text-xl font-bold">Sesi belum dapat diperiksa</h1>
-    <p role="alert" className="my-4">{error}</p>
-    <button className="underline" onClick={() => void syncSessionProfile()}>Coba lagi</button>
-    <Link className="ml-4 underline" href="/">Kembali ke beranda</Link>
-  </main>;
-  if (!user?.roleId || !roles.includes(user.roleId)) return <main className="p-10 text-center">
-    <h1 className="text-xl font-bold">Akses tidak diizinkan</h1>
-    <p className="my-4">Peran akun Anda tidak memiliki akses ke halaman ini.</p>
-    <Link href="/account-access" className="underline">Lihat akses akun</Link>
-  </main>;
+  const isBackOfficeOnly = !roles.includes(4);
+
+  useEffect(() => {
+    if (status === "guest") {
+      const target = encodeURIComponent(pathname + window.location.search);
+      if (isBackOfficeOnly) {
+        router.replace(`/admin/login?returnTo=${target}`);
+      } else {
+        router.replace(`/?auth=login&returnTo=${target}`);
+      }
+    }
+  }, [status, pathname, router, isBackOfficeOnly]);
+
+  if (status === "loading" || status === "guest") {
+    return (
+      <main
+        className="flex min-h-screen items-center justify-center bg-[var(--bg-cream-primary)] px-6 py-16 text-center"
+        role="status"
+      >
+        <div className="max-w-sm space-y-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-8 shadow-sm">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--accent-caramel)]" />
+          <p className="font-serif text-lg font-bold text-[var(--brown-espresso)]">
+            Memeriksa Sesi Akun
+          </p>
+          <p className="text-xs text-[var(--brown-mocha)]">
+            Menyiapkan halaman Concert-Go Anda...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (status === "unavailable") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[var(--bg-cream-primary)] px-6 py-16 text-center">
+        <div className="max-w-md space-y-4 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-8 shadow-sm">
+          <span className="cg-section-kicker">Koneksi Sesi</span>
+          <h1 className="font-serif text-2xl font-bold text-[var(--brown-espresso)]">
+            Sesi Belum Dapat Diperiksa
+          </h1>
+          <p role="alert" className="text-sm text-[var(--brown-mocha)]">
+            {error}
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+              type="button"
+              className="cg-btn cg-btn-primary cg-btn-sm"
+              onClick={() => void syncSessionProfile()}
+            >
+              Coba Lagi
+            </button>
+            <Link href="/" className="cg-btn cg-btn-secondary cg-btn-sm">
+              Kembali ke Beranda
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!user?.roleId || !roles.includes(user.roleId)) {
+    const homeHref = landingPathForRole(user?.roleId);
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[var(--bg-cream-primary)] px-6 py-16 text-center">
+        <div className="max-w-md space-y-4 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-8 shadow-sm">
+          <span className="cg-section-kicker">Hak Akses Workspace</span>
+          <h1 className="font-serif text-2xl font-bold text-[var(--brown-espresso)]">
+            Akses Halaman Tidak Tersedia
+          </h1>
+          <p className="text-sm text-[var(--brown-mocha)]">
+            Akun Anda ({user?.email}) tidak memiliki izin untuk membuka halaman
+            ini.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link href={homeHref} className="cg-btn cg-btn-primary cg-btn-sm">
+              Buka Workspace Saya
+            </Link>
+            <Link
+              href={isBackOfficeOnly ? "/admin/login" : "/?auth=login"}
+              className="cg-btn cg-btn-secondary cg-btn-sm"
+            >
+              {isBackOfficeOnly ? "Portal Back Office" : "Ganti Akun"}
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return children;
 }

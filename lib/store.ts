@@ -15,12 +15,9 @@ import { persist, createJSONStorage } from "zustand/middleware";
 /* ------------------------------------------------------------------ */
 
 const DEFAULT_FAVORITES = [
-  "senja-orchestra",
-  "ombak-festival",
-  "neon-dangdut",
-  "musik-konser-4",
-  "festival-musik-2",
-  "olahraga-esport-1",
+  "maliq-espresso-night",
+  "nadin-senja-folk",
+  "erwin-gutawa-nusantara",
 ];
 
 type FavoritesState = {

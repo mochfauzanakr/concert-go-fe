@@ -1,8 +1,14 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import Image from "next/image";
-import { type UserProfile, PRESET_BACKGROUNDS, PRESET_AVATARS, compressImageFile } from "@/lib/userProfile";
+import { Check, Lightbulb, MapPin, Upload } from "lucide-react";
+import {
+  type UserProfile,
+  PRESET_BACKGROUNDS,
+  PRESET_AVATARS,
+  compressImageFile,
+} from "@/lib/userProfile";
+import { CURATED_CITIES, INDONESIAN_GENRES } from "@/lib/curatedConcerts";
 
 export function AccountInfoTab({
   profile,
@@ -12,12 +18,12 @@ export function AccountInfoTab({
   onSave: (updates: Partial<UserProfile>) => void;
 }) {
   const [formData, setFormData] = useState({
-    name: profile.name,
-    username: profile.username,
-    email: profile.email,
-    city: profile.city,
-    birthdate: profile.birthdate,
-    bio: profile.bio,
+    name: profile.name || "",
+    username: profile.username || "",
+    email: profile.email || "",
+    city: profile.city || "",
+    birthdate: profile.birthdate || "",
+    bio: profile.bio || "",
   });
 
   const [isEditing, setIsEditing] = useState(false);
@@ -25,12 +31,12 @@ export function AccountInfoTab({
   useEffect(() => {
     if (!isEditing) {
       setFormData({
-        name: profile.name,
-        username: profile.username,
-        email: profile.email,
-        city: profile.city,
-        birthdate: profile.birthdate,
-        bio: profile.bio,
+        name: profile.name || "",
+        username: profile.username || "",
+        email: profile.email || "",
+        city: profile.city || "",
+        birthdate: profile.birthdate || "",
+        bio: profile.bio || "",
       });
     }
   }, [profile, isEditing]);
@@ -45,41 +51,48 @@ export function AccountInfoTab({
     setIsEditing(false);
   }
 
-  function inputStyling(isEditing: boolean) {
-    return `mt-1 w-full rounded-2xl border px-3.5 py-2 text-xs font-medium transition-all ${
-      isEditing
-        ? "border-theme-border bg-theme-bg-soft text-theme-text focus:border-[#d9691f] focus:ring-1 focus:ring-[#d9691f]"
-        : "border-transparent bg-theme-bg/50 text-theme-text-muted cursor-not-allowed"
+  function inputStyling(editable: boolean) {
+    return `mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-all outline-none ${
+      editable
+        ? "border-[var(--border-strong)] bg-[var(--bg-cream-primary)] text-[var(--brown-espresso)] focus:border-[var(--accent-caramel)] focus:bg-[var(--bg-cream-card)] focus:ring-3 focus:ring-[var(--accent-caramel)]/15"
+        : "border-transparent bg-[var(--bg-cream-secondary)]/70 text-[var(--brown-mocha)] cursor-not-allowed"
     }`;
   }
 
   return (
-    <div className="rounded-3xl border border-theme-border bg-theme-card p-6 shadow-xs md:p-8">
-      <div className="flex items-center justify-between border-b border-theme-border pb-4">
+    <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-6 shadow-xs sm:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-5">
         <div>
-          <h2 className="font-[var(--font-display,serif)] text-xl font-bold text-theme-text">
-            Informasi Akun & Data Diri
+          <span className="cg-section-kicker">Data Diri Penonton</span>
+          <h2 className="font-serif text-2xl font-bold text-[var(--brown-espresso)]">
+            Informasi Akun &amp; Data Diri
           </h2>
-          <p className="mt-0.5 text-xs text-theme-text-light">
-            Data ini digunakan untuk konfirmasi e-tiket resmi dan penukaran wristband di pintu venue.
+          <p className="mt-0.5 text-xs text-[var(--brown-mocha)]">
+            Data ini digunakan untuk konfirmasi E-Ticket QR resmi dan penukaran
+            gelang di gerbang venue.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setIsEditing(!isEditing)}
-          className="rounded-full border border-theme-border bg-theme-bg px-4 py-2 text-xs font-semibold text-theme-text hover:border-[#d9691f] hover:bg-theme-card transition-colors"
+          className="cg-btn cg-btn-secondary cg-btn-sm"
         >
           {isEditing ? "Batal Ubah" : "Edit Informasi"}
         </button>
       </div>
 
-      <form onSubmit={handleFormSubmit} className="mt-6 space-y-4">
+      <form onSubmit={handleFormSubmit} className="mt-6 space-y-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-bold text-theme-text">Nama Lengkap</label>
+            <label className="block text-xs font-bold text-[var(--brown-cocoa)]">
+              Nama Lengkap
+            </label>
             <input
               type="text"
+              required
+              minLength={2}
+              maxLength={100}
               value={formData.name}
               disabled={!isEditing}
               onChange={(e) => handleChange("name", e.target.value)}
@@ -88,9 +101,13 @@ export function AccountInfoTab({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-theme-text">Username (Tidak bisa diubah)</label>
+            <label className="block text-xs font-bold text-[var(--brown-cocoa)]">
+              Username (Tidak dapat diubah)
+            </label>
             <div className="flex items-center">
-              <span className="mr-1 text-sm font-bold text-theme-text-light">@</span>
+              <span className="mr-1.5 mt-1.5 font-mono text-sm font-bold text-[var(--brown-mocha)]">
+                @
+              </span>
               <input
                 type="text"
                 value={formData.username}
@@ -101,20 +118,21 @@ export function AccountInfoTab({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-theme-text">Alamat Email</label>
+            <label className="block text-xs font-bold text-[var(--brown-cocoa)]">
+              Alamat Email Akun
+            </label>
             <input
               type="email"
               value={formData.email}
-              disabled={!isEditing}
-              onChange={(e) => handleChange("email", e.target.value)}
-              className={inputStyling(isEditing)}
+              disabled={true}
+              className={inputStyling(false)}
             />
           </div>
 
-
-
           <div>
-            <label className="block text-xs font-bold text-theme-text">Kota Domisili</label>
+            <label className="block text-xs font-bold text-[var(--brown-cocoa)]">
+              Kota Domisili
+            </label>
             <input
               type="text"
               value={formData.city}
@@ -124,10 +142,12 @@ export function AccountInfoTab({
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-theme-text">Tanggal Lahir</label>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold text-[var(--brown-cocoa)]">
+              Tanggal Lahir
+            </label>
             {!isEditing && !formData.birthdate ? (
-              <div className="mt-1 w-full rounded-2xl border border-transparent bg-theme-bg/50 px-3.5 py-2 text-xs font-medium text-theme-text-light italic">
+              <div className="mt-1.5 w-full rounded-xl bg-[var(--bg-cream-secondary)]/70 px-3.5 py-2.5 text-sm italic text-[var(--brown-mocha)]">
                 Belum diisi
               </div>
             ) : (
@@ -143,7 +163,9 @@ export function AccountInfoTab({
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-theme-text">Bio Singkat</label>
+          <label className="block text-xs font-bold text-[var(--brown-cocoa)]">
+            Bio Singkat
+          </label>
           <textarea
             rows={3}
             value={formData.bio}
@@ -154,29 +176,26 @@ export function AccountInfoTab({
         </div>
 
         {isEditing && (
-          <div className="flex justify-end gap-3 pt-4 border-t border-theme-border">
+          <div className="flex flex-wrap justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
             <button
               type="button"
               onClick={() => {
                 setFormData({
-                  name: profile.name,
-                  username: profile.username,
-                  email: profile.email,
-                  city: profile.city,
-                  birthdate: profile.birthdate,
-                  bio: profile.bio,
+                  name: profile.name || "",
+                  username: profile.username || "",
+                  email: profile.email || "",
+                  city: profile.city || "",
+                  birthdate: profile.birthdate || "",
+                  bio: profile.bio || "",
                 });
                 setIsEditing(false);
               }}
-              className="rounded-full border border-theme-border px-5 py-2 text-xs font-semibold text-theme-text-muted hover:bg-theme-bg"
+              className="cg-btn cg-btn-ghost cg-btn-sm"
             >
               Batal
             </button>
-            <button
-              type="submit"
-              className="rounded-full bg-[#d9691f] px-6 py-2 text-xs font-bold text-white shadow-md shadow-[#d9691f]/30 hover:bg-[#c45c16]"
-            >
-              Simpan & Terapkan ke Beranda
+            <button type="submit" className="cg-btn cg-btn-caramel cg-btn-sm">
+              Simpan &amp; Terapkan
             </button>
           </div>
         )}
@@ -200,7 +219,11 @@ export function BackgroundCustomizerTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, { maxWidth: 1920, maxHeight: 1080, quality: 0.88 });
+      const compressed = await compressImageFile(file, {
+        maxWidth: 1920,
+        maxHeight: 1080,
+        quality: 0.88,
+      });
       onSelectBg(compressed);
     } catch {
       const reader = new FileReader();
@@ -209,33 +232,44 @@ export function BackgroundCustomizerTab({
       };
       reader.readAsDataURL(file);
     }
+    e.target.value = "";
   }
 
   return (
-    <div className="rounded-3xl border border-theme-border bg-theme-card p-6 shadow-xs md:p-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-theme-border pb-4">
+    <div className="space-y-6 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-6 shadow-xs sm:p-8">
+      <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center">
         <div>
-          <h2 className="font-[var(--font-display,serif)] text-xl font-bold text-theme-text">
-            Kustomisasi Background & Tema Beranda
+          <span className="cg-section-kicker">Tema Visual Profil</span>
+          <h2 className="font-serif text-2xl font-bold text-[var(--brown-espresso)]">
+            Kustomisasi Background &amp; Tema
           </h2>
-          <p className="mt-0.5 text-xs text-theme-text-light">
-            Pilih wallpaper panggung konser favoritmu. Background ini akan otomatis muncul pada banner Beranda Pengguna!
+          <p className="mt-0.5 text-xs text-[var(--brown-mocha)]">
+            Pilih suasana panggung konser favorit Anda untuk mempercantik banner
+            profil dan pratinjau beranda.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={() => customFileRef.current?.click()}
-            className="rounded-full bg-theme-button px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#d9691f] transition-colors"
+            className="cg-btn cg-btn-primary cg-btn-sm"
           >
-            + Upload Gambar Sendiri
+            <Upload size={14} /> Upload Gambar
           </button>
-          <input ref={customFileRef} type="file" accept="image/*" onChange={handleCustomUpload} className="hidden" />
+          <input
+            ref={customFileRef}
+            type="file"
+            accept="image/*"
+            onChange={handleCustomUpload}
+            className="hidden"
+          />
 
           {profile.bgCover && (
             <button
+              type="button"
               onClick={onRemoveBg}
-              className="rounded-full border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors"
+              className="demo-button demo-button-danger !min-h-9 !px-3.5 !py-1.5 !text-xs"
             >
               Hapus Background
             </button>
@@ -247,45 +281,51 @@ export function BackgroundCustomizerTab({
         {PRESET_BACKGROUNDS.map((bg) => {
           const isSelected = profile.bgCover === bg.url;
           return (
-            <div
+            <button
               key={bg.id}
+              type="button"
               onClick={() => onSelectBg(bg.url)}
-              className={`group relative overflow-hidden rounded-2xl border-2 transition-all cursor-pointer ${
+              className={`group relative cursor-pointer overflow-hidden rounded-2xl border-2 text-left transition-all ${
                 isSelected
-                  ? "border-[#d9691f] ring-4 ring-[#d9691f]/20 shadow-lg"
-                  : "border-theme-border hover:border-[#d9691f]/50 shadow-xs"
+                  ? "border-[var(--accent-caramel)] ring-4 ring-[var(--accent-caramel)]/20 shadow-lg"
+                  : "border-[var(--border-subtle)] shadow-xs hover:border-[var(--accent-caramel)]/60"
               }`}
             >
-              <div className="relative h-36 w-full overflow-hidden bg-black">
-                <Image
+              <div className="relative h-36 w-full overflow-hidden bg-[var(--brown-espresso)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   src={bg.preview}
                   alt={bg.name}
-                  fill
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#2A1C14]/90 via-[#2A1C14]/30 to-transparent" />
 
                 {isSelected && (
-                  <div className="absolute right-3 top-3 rounded-full bg-[#d9691f] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-md">
-                    ✓ Terpasang
-                  </div>
+                  <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-[var(--accent-caramel)] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-md">
+                    <Check size={11} /> Terpasang
+                  </span>
                 )}
 
-                <div className="absolute bottom-3 left-3 right-3 text-white">
-                  <p className="font-bold text-sm">{bg.name}</p>
-                  <p className="text-[11px] text-white/80 line-clamp-1">{bg.desc}</p>
+                <div className="absolute bottom-3 left-3.5 right-3.5 text-[#FAF6F0]">
+                  <p className="font-serif text-base font-bold">{bg.name}</p>
+                  <p className="line-clamp-1 text-[11px] text-[#FAF6F0]/80">
+                    {bg.desc}
+                  </p>
                 </div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
 
-      <div className="rounded-2xl border border-dashed border-[#d9691f]/40 bg-[#fdf8f2] p-4 text-xs text-theme-text-muted">
-        <p className="font-bold text-[#d9691f]">💡 Bebas Ubah & Hapus Kapan Saja</p>
+      <div className="rounded-2xl border border-dashed border-[var(--accent-caramel)]/45 bg-[var(--bg-cream-secondary)]/70 p-4 text-xs text-[var(--brown-cocoa)]">
+        <p className="flex items-center gap-1.5 font-bold text-[var(--accent-terracotta)]">
+          <Lightbulb size={14} /> Bebas Ubah &amp; Hapus Kapan Saja
+        </p>
         <p className="mt-1 leading-relaxed">
-          Kamu bebas memilih background panggung di atas atau mengunggah foto pribadimu saat menonton konser.
-          Bila ingin kembali ke tampilan awal yang bersih, cukup klik tombol <strong>Hapus Background</strong>.
+          Anda dapat memilih latar panggung editorial di atas atau mengunggah
+          foto konser pribadi Anda sendiri. Klik{" "}
+          <strong>Hapus Background</strong> untuk kembali ke tampilan standar.
         </p>
       </div>
     </div>
@@ -307,7 +347,11 @@ export function AvatarCustomizerTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, { maxWidth: 360, maxHeight: 360, quality: 0.85 });
+      const compressed = await compressImageFile(file, {
+        maxWidth: 360,
+        maxHeight: 360,
+        quality: 0.85,
+      });
       onSelectAvatar(compressed);
     } catch {
       const reader = new FileReader();
@@ -316,68 +360,89 @@ export function AvatarCustomizerTab({
       };
       reader.readAsDataURL(file);
     }
+    e.target.value = "";
   }
 
   return (
-    <div className="rounded-3xl border border-theme-border bg-theme-card p-6 shadow-xs md:p-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-theme-border pb-4">
+    <div className="space-y-6 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-6 shadow-xs sm:p-8">
+      <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center">
         <div>
-          <h2 className="font-[var(--font-display,serif)] text-xl font-bold text-theme-text">
-            Pilihan Foto Profil & Avatar
+          <span className="cg-section-kicker">Foto Identitas</span>
+          <h2 className="font-serif text-2xl font-bold text-[var(--brown-espresso)]">
+            Pilihan Foto Profil &amp; Avatar
           </h2>
-          <p className="mt-0.5 text-xs text-theme-text-light">
-            Pilih avatar karakter penonton konser atau upload foto aslimu.
+          <p className="mt-0.5 text-xs text-[var(--brown-mocha)]">
+            Pilih karakter Concert-Goer bernuansa hangat atau unggah foto
+            pribadi Anda.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={() => avatarUploadRef.current?.click()}
-            className="rounded-full bg-theme-button px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#d9691f] transition-colors"
+            className="cg-btn cg-btn-primary cg-btn-sm"
           >
-            + Upload Foto Pribadi
+            <Upload size={14} /> Upload Foto Pribadi
           </button>
-          <input ref={avatarUploadRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" />
+          <input
+            ref={avatarUploadRef}
+            type="file"
+            accept="image/*"
+            onChange={handleUpload}
+            className="hidden"
+          />
 
           {profile.avatar && (
             <button
+              type="button"
               onClick={onRemoveAvatar}
-              className="rounded-full border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors"
+              className="demo-button demo-button-danger !min-h-9 !px-3.5 !py-1.5 !text-xs"
             >
-              Hapus Foto (Gunakan Inisial)
+              Hapus Foto (Inisial)
             </button>
           )}
         </div>
       </div>
 
       <div>
-        <h3 className="text-xs font-bold text-theme-text mb-3 uppercase tracking-wider">
+        <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--brown-mocha)]">
           Pilihan Karakter Concert-Goer
         </h3>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {PRESET_AVATARS.map((av) => {
             const isSelected = profile.avatar === av.url;
             return (
-              <div
+              <button
                 key={av.id}
+                type="button"
                 onClick={() => onSelectAvatar(av.url)}
-                className={`flex flex-col items-center rounded-2xl border p-4 text-center transition-all cursor-pointer ${
+                className={`flex cursor-pointer flex-col items-center rounded-2xl border p-4 text-center transition-all ${
                   isSelected
-                    ? "border-[#d9691f] bg-orange-50/50 ring-2 ring-[#d9691f] shadow-md"
-                    : "border-theme-border hover:border-[#d9691f]/40 hover:bg-theme-bg-soft"
+                    ? "border-[var(--accent-caramel)] bg-[var(--bg-cream-secondary)] ring-2 ring-[var(--accent-caramel)] shadow-md"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-cream-primary)] hover:border-[var(--accent-caramel)]/50"
                 }`}
               >
-                <div className="relative h-20 w-20 overflow-hidden rounded-full border-2 border-theme-card shadow-md">
-                  <Image src={av.url} alt={av.label} fill className="object-cover" />
+                <div className="relative h-20 w-20 overflow-hidden rounded-full border-2 border-[var(--bg-cream-card)] shadow-md">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={av.url}
+                    alt={av.label}
+                    className="h-full w-full object-cover"
+                  />
                   {isSelected && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-[#d9691f]/60 text-white font-bold text-lg">
-                      ✓
+                    <div className="absolute inset-0 flex items-center justify-center bg-[var(--brown-espresso)]/60 text-[#D4A977]">
+                      <Check size={22} />
                     </div>
                   )}
                 </div>
-                <p className="mt-2 text-xs font-bold text-theme-text">{av.label}</p>
-                <span className="text-[10px] text-theme-text-light">Preset Avatar</span>
-              </div>
+                <p className="mt-2.5 text-xs font-bold text-[var(--brown-espresso)]">
+                  {av.label}
+                </p>
+                <span className="text-[10px] text-[var(--brown-mocha)]">
+                  Preset Avatar
+                </span>
+              </button>
             );
           })}
         </div>
@@ -393,48 +458,37 @@ export function GenrePreferencesTab({
   profile: UserProfile;
   onSaveGenre: (genre: string, city: string) => void;
 }) {
-  const genres = [
-    "Indie & Alternative",
-    "Orkestra",
-    "Jazz",
-    "Folk & Akustik",
-    "Dangdut & Koplo",
-    "Pop",
-    "Rock & Metal",
-    "Tradisional & Fusion",
-  ];
-
-  const cities = ["Jakarta", "Bandung", "Bali", "Yogyakarta", "Surabaya", "Solo", "Medan"];
-
-  const [selectedGenre, setSelectedGenre] = useState(profile.favoriteGenre);
-  const [selectedCity, setSelectedCity] = useState(profile.city);
+  const [selectedGenre, setSelectedGenre] = useState(
+    profile.favoriteGenre || INDONESIAN_GENRES[0],
+  );
+  const [selectedCity, setSelectedCity] = useState(
+    profile.city || CURATED_CITIES[0],
+  );
 
   return (
-    <div className="rounded-3xl border border-theme-border bg-theme-card p-6 shadow-xs md:p-8 space-y-6">
-      <div className="border-b border-theme-border pb-4">
-        <h2 className="font-[var(--font-display,serif)] text-xl font-bold text-theme-text">
-          Preferensi Konser & Notifikasi
+    <div className="space-y-6 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-6 shadow-xs sm:p-8">
+      <div className="border-b border-[var(--border-subtle)] pb-5">
+        <span className="cg-section-kicker">Kurasi Personal</span>
+        <h2 className="font-serif text-2xl font-bold text-[var(--brown-espresso)]">
+          Preferensi Konser &amp; Kota
         </h2>
-        <p className="mt-0.5 text-xs text-theme-text-light">
-          Rekomendasi konser di Beranda akan disesuaikan dengan genre dan kota pilihanmu.
+        <p className="mt-0.5 text-xs text-[var(--brown-mocha)]">
+          Rekomendasi konser dari 36 jadwal aktif akan menyesuaikan genre dan
+          kota pilihan Anda.
         </p>
       </div>
 
       <div>
-        <label className="block text-xs font-bold text-theme-text mb-2.5">
+        <label className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-[var(--brown-cocoa)]">
           Genre Musik Kesukaan
         </label>
         <div className="flex flex-wrap gap-2">
-          {genres.map((g) => (
+          {INDONESIAN_GENRES.map((g) => (
             <button
               key={g}
               type="button"
               onClick={() => setSelectedGenre(g)}
-              className={`rounded-full px-4 py-2 text-xs font-semibold transition-all ${
-                selectedGenre === g
-                  ? "bg-[#d9691f] text-white shadow-md shadow-[#d9691f]/30"
-                  : "border border-theme-border bg-theme-bg text-theme-text-muted hover:bg-theme-card"
-              }`}
+              className={`cg-pill-btn ${selectedGenre === g ? "active" : ""}`}
             >
               {g}
             </button>
@@ -443,32 +497,32 @@ export function GenrePreferencesTab({
       </div>
 
       <div>
-        <label className="block text-xs font-bold text-theme-text mb-2.5">
+        <label className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-[var(--brown-cocoa)]">
           Kota Utama Berburu Tiket
         </label>
         <div className="flex flex-wrap gap-2">
-          {cities.map((c) => (
+          {CURATED_CITIES.map((c) => (
             <button
               key={c}
               type="button"
               onClick={() => setSelectedCity(c)}
-              className={`rounded-full px-4 py-2 text-xs font-semibold transition-all ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition ${
                 selectedCity === c
-                  ? "bg-theme-button text-white shadow-md shadow-black/20"
-                  : "border border-theme-border bg-theme-bg text-theme-text-muted hover:bg-theme-card"
+                  ? "border-[var(--accent-caramel)] bg-[var(--accent-caramel)] text-white shadow-sm"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-cream-primary)] text-[var(--brown-cocoa)] hover:bg-[var(--bg-cream-secondary)]"
               }`}
             >
-              📍 {c}
+              <MapPin size={12} /> {c}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="pt-4 border-t border-theme-border flex justify-end">
+      <div className="flex justify-end border-t border-[var(--border-subtle)] pt-4">
         <button
           type="button"
           onClick={() => onSaveGenre(selectedGenre, selectedCity)}
-          className="rounded-full bg-[#d9691f] px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-[#d9691f]/30 hover:bg-[#c45c16]"
+          className="cg-btn cg-btn-caramel cg-btn-sm"
         >
           Terapkan Preferensi
         </button>

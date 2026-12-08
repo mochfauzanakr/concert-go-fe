@@ -1,2 +1,5 @@
-import { SupportView } from "@/components/demo/support/support";
-export default function Page() { return <SupportView admin />; }
+import { SupportView } from "@/components/account/SupportView";
+
+export default function AdminHelpPage() {
+  return <SupportView admin />;
+}

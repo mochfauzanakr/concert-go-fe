@@ -1,66 +1,106 @@
 "use client";
 
 import { useState, useRef, useEffect, Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, MailCheck, RefreshCw } from "lucide-react";
 import { authService } from "@/services/auth.service";
+import { VisitorHeader } from "@/components/layout/VisitorHeader";
+import SiteFooter from "@/components/SiteFooter";
+import { Button, Message } from "@/components/ui/PlatformUI";
 
 function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const emailParam = searchParams.get("email");
+  const emailParam = searchParams.get("email") || "";
 
   const [code, setCode] = useState(["", "", "", "", "", ""]);
-  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [successMsg, setSuccessMsg] = useState("");
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
-    if (!emailParam) {
-      router.push("/sign-up");
-    }
-  }, [emailParam, router]);
+    inputsRef.current[0]?.focus();
+  }, []);
 
   const handleChange = (index: number, value: string) => {
-    if (!/^[0-9]?$/.test(value)) return;
-
-    const newCode = [...code];
-    newCode[index] = value;
-    setCode(newCode);
-
-    if (value && index < 5) {
+    const clean = value.replace(/[^0-9]/g, "").slice(-1);
+    const next = [...code];
+    next[index] = clean;
+    setCode(next);
+    setFeedback(null);
+    if (clean && index < 5) {
       inputsRef.current[index + 1]?.focus();
     }
   };
 
-  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
     if (e.key === "Backspace" && !code[index] && index > 0) {
       inputsRef.current[index - 1]?.focus();
     }
   };
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const pasted = e.clipboardData
+      .getData("text")
+      .replace(/[^0-9]/g, "")
+      .slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = Array(6).fill("");
+    pasted.split("").forEach((d, idx) => {
+      next[idx] = d;
+    });
+    setCode(next);
+    inputsRef.current[Math.min(pasted.length, 5)]?.focus();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
+    setFeedback(null);
     const verificationCode = code.join("");
 
-    if (verificationCode.length < 6) {
-      setError("Masukkan kode 6 digit");
+    if (!emailParam) {
+      setFeedback({
+        kind: "error",
+        text: "Alamat email belum tersedia. Silakan daftar ulang melalui halaman beranda.",
+      });
       return;
     }
 
-    if (!emailParam) return;
+    if (verificationCode.length < 6) {
+      setFeedback({
+        kind: "error",
+        text: "Masukkan lengkap 6 digit kode verifikasi.",
+      });
+      return;
+    }
 
     setLoading(true);
     try {
       await authService.verifyEmail(emailParam, verificationCode);
-      setSuccessMsg("Verifikasi berhasil! Mengalihkan...");
+      setFeedback({
+        kind: "success",
+        text: "Verifikasi email berhasil! Mengalihkan ke beranda Concert-Go...",
+      });
       setTimeout(() => {
         router.push("/user/homepage");
-      }, 2000);
-    } catch (err: any) {
-      setError(err.message || "Kode verifikasi salah atau kadaluarsa");
+      }, 1500);
+    } catch (err: unknown) {
+      setFeedback({
+        kind: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Kode verifikasi salah atau kedaluwarsa.",
+      });
     } finally {
       setLoading(false);
     }
@@ -69,92 +109,120 @@ function VerifyEmailContent() {
   const handleResend = async () => {
     if (!emailParam) return;
     setResending(true);
-    setError("");
-    setSuccessMsg("");
+    setFeedback(null);
     try {
       await authService.resendVerification(emailParam);
-      setSuccessMsg("Kode verifikasi baru telah dikirim ke email Anda.");
-    } catch (err: any) {
-      setError(err.message || "Gagal mengirim ulang kode");
+      setFeedback({
+        kind: "success",
+        text: "Kode verifikasi baru telah dikirim ke email Anda.",
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        kind: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal mengirim ulang kode verifikasi.",
+      });
     } finally {
       setResending(false);
     }
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-orange-50">
-      <div className="w-full max-w-md bg-theme-card rounded-3xl p-8 shadow-xl border border-orange-100">
-        <div className="text-center mb-8">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-orange-100 text-3xl mb-4">
-            ✉️
-          </div>
-          <h1 className="text-2xl font-bold text-theme-text font-[var(--font-display,serif)]">
-            Verifikasi Email
-          </h1>
-          <p className="text-sm text-gray-500 mt-2">
-            Masukkan kode 6 digit yang kami kirimkan ke <br/>
-            <span className="font-semibold text-gray-700">{emailParam}</span>
-          </p>
-        </div>
-
-        {error && (
-          <div className="bg-red-50 text-red-600 text-sm p-3 rounded-xl mb-4 text-center">
-            {error}
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="bg-green-50 text-green-600 text-sm p-3 rounded-xl mb-4 text-center">
-            {successMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          <div className="flex justify-center gap-2 mb-6">
-            {code.map((digit, i) => (
-              <input
-                key={i}
-                ref={(el) => { inputsRef.current[i] = el; }}
-                type="text"
-                inputMode="numeric"
-                maxLength={1}
-                value={digit}
-                onChange={(e) => handleChange(i, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(i, e)}
-                className="w-12 h-14 text-center text-xl font-bold rounded-xl border border-gray-200 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none transition-all"
-              />
-            ))}
+    <div className="flex min-h-screen flex-col bg-[var(--bg-cream-primary)] text-[var(--brown-espresso)]">
+      <VisitorHeader />
+      <main className="cg-container flex flex-1 items-center justify-center py-12 sm:py-16">
+        <section className="w-full max-w-md space-y-6 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-7 shadow-lg sm:p-9">
+          <div className="text-center">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--brown-espresso)] text-[var(--accent-gold)] shadow-sm">
+              <MailCheck size={24} />
+            </div>
+            <span className="cg-section-kicker">Verifikasi Akun</span>
+            <h1 className="font-serif text-3xl font-bold text-[var(--brown-espresso)]">
+              Verifikasi Email
+            </h1>
+            <p className="mt-2 text-sm text-[var(--brown-mocha)]">
+              Masukkan 6 digit kode keamanan yang kami kirimkan ke{" "}
+              <strong className="break-all text-[var(--brown-espresso)]">
+                {emailParam || "email pendaftaran Anda"}
+              </strong>
+              .
+            </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={loading || code.some(d => !d)}
-            className="w-full bg-[#d9691f] text-white py-3.5 rounded-xl font-semibold hover:bg-[#b05315] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? "Memverifikasi..." : "Verifikasi Sekarang"}
-          </button>
-        </form>
+          <Message feedback={feedback} onClose={() => setFeedback(null)} />
 
-        <div className="text-center mt-6">
-          <p className="text-sm text-gray-500">
-            Belum menerima kode?{" "}
-            <button
-              onClick={handleResend}
-              disabled={resending}
-              className="text-[#d9691f] font-semibold hover:underline disabled:opacity-50"
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div
+              className="flex justify-center gap-2 sm:gap-2.5"
+              onPaste={handlePaste}
             >
-              {resending ? "Mengirim..." : "Kirim Ulang"}
-            </button>
-          </p>
-        </div>
-      </div>
+              {code.map((digit, i) => (
+                <input
+                  key={i}
+                  ref={(el) => {
+                    inputsRef.current[i] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={1}
+                  aria-label={`Digit OTP ke-${i + 1}`}
+                  value={digit}
+                  onChange={(e) => handleChange(i, e.target.value)}
+                  onKeyDown={(e) => handleKeyDown(i, e)}
+                  className="h-13 w-11 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-cream-primary)] text-center font-mono text-xl font-bold text-[var(--brown-espresso)] outline-none transition focus:border-[var(--accent-caramel)] focus:bg-[var(--bg-cream-card)] focus:ring-3 focus:ring-[var(--accent-caramel)]/20 sm:h-14 sm:w-12"
+                />
+              ))}
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading || code.some((d) => !d)}
+              className="w-full"
+            >
+              {loading ? "Memverifikasi..." : "Verifikasi Sekarang"}
+            </Button>
+          </form>
+
+          <div className="space-y-3 border-t border-[var(--border-subtle)] pt-5 text-center text-xs text-[var(--brown-mocha)]">
+            {emailParam && (
+              <p>
+                Belum menerima kode?{" "}
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resending}
+                  className="inline-flex cursor-pointer items-center gap-1 font-bold text-[var(--accent-terracotta)] hover:underline disabled:opacity-50"
+                >
+                  <RefreshCw size={12} />
+                  {resending ? "Mengirim..." : "Kirim Ulang Kode"}
+                </button>
+              </p>
+            )}
+            <Link
+              href="/?auth=register"
+              className="inline-flex items-center gap-1.5 font-semibold text-[var(--brown-cocoa)] hover:text-[var(--accent-terracotta)]"
+            >
+              <ArrowLeft size={13} /> Kembali ke Pendaftaran
+            </Link>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
     </div>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-orange-50 flex items-center justify-center">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-cream-primary)] text-sm text-[var(--brown-mocha)]">
+          Menyiapkan halaman verifikasi email...
+        </div>
+      }
+    >
       <VerifyEmailContent />
     </Suspense>
   );

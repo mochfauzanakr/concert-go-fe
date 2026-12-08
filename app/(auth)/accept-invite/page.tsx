@@ -5,28 +5,66 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { userService, type Invite } from "@/services/user.service";
 import { passwordError } from "@/lib/password-validation";
-import { useDemoReady, useDemoStore } from "@/lib/demo/store";
-import { inviteStatus } from "@/lib/demo/model";
-import { DemoNotice, Message, Button, inputClass } from "@/components/demo/ui";
+import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
+import { inviteStatus } from "@/lib/domain/model";
+import { Button, Message, inputClass } from "@/components/ui/PlatformUI";
 
 function AcceptInviteForm() {
   const token = useSearchParams().get("token") || "";
+  const ready = usePlatformReady();
+  const store = usePlatformStore();
+  const localInvite = store.invites.find((item) => item.token === token);
+  const isLocalToken = Boolean(localInvite) || token.startsWith("cg-inv-");
+
   const [invite, setInvite] = useState<Invite | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [loading, setLoading] = useState(!isLocalToken);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   const busy = useRef(false);
+
   useEffect(() => {
+    if (isLocalToken) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
-    setInvite(null); setError(""); setDone(false);
-    if (!token) { setError("Tautan undangan tidak memiliki token. Buka tautan lengkap dari email undangan."); setLoading(false); return; }
-    userService.validateInvite(token).then((data) => { if (active) setInvite(data); })
-      .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : "Undangan tidak valid."); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [token]);
+    setInvite(null);
+    setFeedback(null);
+    setDone(false);
+    if (!token) {
+      setFeedback({
+        kind: "error",
+        text: "Tautan undangan tidak memiliki token. Buka tautan lengkap dari email undangan.",
+      });
+      setLoading(false);
+      return;
+    }
+    userService
+      .validateInvite(token)
+      .then((data) => {
+        if (active) setInvite(data);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setFeedback({
+            kind: "error",
+            text:
+              err instanceof Error ? err.message : "Undangan tidak valid.",
+          });
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, isLocalToken]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,39 +74,150 @@ function AcceptInviteForm() {
     const password = String(data.get("password") || "");
     const confirmPassword = String(data.get("confirmPassword") || "");
     const invalid = passwordError(password);
-    if (invalid || password !== confirmPassword) { setError(invalid || "Konfirmasi kata sandi tidak cocok."); return; }
+    if (invalid || password !== confirmPassword) {
+      setFeedback({
+        kind: "error",
+        text: invalid || "Konfirmasi kata sandi tidak cocok.",
+      });
+      return;
+    }
+
     busy.current = true;
     setSaving(true);
-    setError("");
-    try { await userService.acceptInvite({ token, name, password, confirmPassword }); setDone(true); }
-    catch (err) { setError(err instanceof Error ? err.message : "Aktivasi gagal."); }
-    finally { busy.current = false; setSaving(false); }
+    setFeedback(null);
+    try {
+      if (isLocalToken) {
+        store.acceptInvite(token, name);
+        setDone(true);
+        setFeedback({
+          kind: "success",
+          text: "Akun berhasil diaktifkan. Silakan masuk menggunakan email Anda.",
+        });
+      } else {
+        await userService.acceptInvite({
+          token,
+          name,
+          password,
+          confirmPassword,
+        });
+        setDone(true);
+        setFeedback({
+          kind: "success",
+          text: "Akun berhasil diaktifkan. Silakan masuk ke Concert-Go.",
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Aktivasi akun gagal.",
+      });
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
   }
 
-  return <main className="flex min-h-screen items-center justify-center bg-theme-bg p-6 text-theme-text">
-    <section className="w-full max-w-md space-y-5 rounded-3xl border border-theme-border bg-theme-card p-8">
-      <h1 className="text-2xl font-bold">Aktivasi Akun ConcertGo</h1>
-      {loading && <p role="status">Memeriksa undangan...</p>}
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      {done ? <><p>Akun berhasil diaktifkan. Silakan masuk.</p><Link href="/sign-in" className="inline-block underline">Masuk ke akun</Link></> : !loading && invite && <>
-        <p className="text-sm">{invite.email} · {invite.role}</p>
-        <form onSubmit={submit} className="space-y-4">
-          <label className="block text-sm">Nama lengkap<input name="name" required minLength={2} maxLength={100} autoComplete="name" className="mt-1 w-full rounded-xl border p-3" /></label>
-          <label className="block text-sm">Kata sandi<input name="password" type="password" required autoComplete="new-password" className="mt-1 w-full rounded-xl border p-3" /></label>
-          <label className="block text-sm">Konfirmasi kata sandi<input name="confirmPassword" type="password" required autoComplete="new-password" className="mt-1 w-full rounded-xl border p-3" /></label>
-          <button disabled={saving} className="w-full rounded-xl bg-[#d9691f] p-3 font-bold text-white disabled:opacity-50">{saving ? "Mengaktifkan..." : "Aktifkan akun"}</button>
-        </form>
-      </>}
-    </section>
-  </main>;
+  const activeInvite = isLocalToken
+    ? localInvite && inviteStatus(localInvite) === "pending"
+      ? { email: localInvite.email, role: localInvite.role }
+      : null
+    : invite;
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[var(--bg-cream-primary)] p-6 text-[var(--brown-espresso)]">
+      <section className="w-full max-w-md space-y-5 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-8 shadow-md">
+        <div className="space-y-1">
+          <span className="cg-section-kicker">Undangan Tim Concert-Go</span>
+          <h1 className="font-serif text-3xl font-bold">Aktivasi Akun</h1>
+        </div>
+
+        {(loading || (isLocalToken && !ready)) && (
+          <p role="status" className="text-sm text-[var(--brown-mocha)]">
+            Memeriksa tautan undangan...
+          </p>
+        )}
+
+        <Message feedback={feedback} onClose={() => setFeedback(null)} />
+
+        {done ? (
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--brown-cocoa)]">
+              Akun Anda sudah aktif dan siap digunakan untuk mengakses workspace
+              Concert-Go.
+            </p>
+            <Link href="/sign-in" className="cg-btn cg-btn-primary cg-btn-lg w-full">
+              Masuk ke Akun
+            </Link>
+          </div>
+        ) : !loading && activeInvite ? (
+          <>
+            <p className="rounded-2xl bg-[var(--bg-cream-secondary)] px-4 py-3 text-sm text-[var(--brown-cocoa)]">
+              Anda diundang sebagai{" "}
+              <strong className="text-[var(--brown-espresso)]">
+                {activeInvite.role}
+              </strong>{" "}
+              untuk email{" "}
+              <strong className="break-all text-[var(--brown-espresso)]">
+                {activeInvite.email}
+              </strong>
+              .
+            </p>
+            <form onSubmit={submit} className="space-y-4">
+              <label className="block space-y-1 text-xs font-bold text-[var(--brown-cocoa)]">
+                <span>Nama Lengkap</span>
+                <input
+                  name="name"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  autoComplete="name"
+                  className={inputClass}
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-bold text-[var(--brown-cocoa)]">
+                <span>Kata Sandi</span>
+                <input
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  className={inputClass}
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-bold text-[var(--brown-cocoa)]">
+                <span>Konfirmasi Kata Sandi</span>
+                <input
+                  name="confirmPassword"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  className={inputClass}
+                />
+              </label>
+              <Button type="submit" disabled={saving} className="w-full">
+                {saving ? "Mengaktifkan..." : "Aktifkan Akun"}
+              </Button>
+            </form>
+          </>
+        ) : !loading ? (
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--brown-mocha)]">
+              Undangan ini sudah kedaluwarsa, dibatalkan, atau tidak valid.
+            </p>
+            <Link href="/" className="cg-btn cg-btn-secondary cg-btn-sm">
+              Kembali ke Beranda
+            </Link>
+          </div>
+        ) : null}
+      </section>
+    </main>
+  );
 }
 
-function DemoAcceptInvite({ token }: { token: string }) {
-  const ready = useDemoReady(); const store = useDemoStore(); const [done, setDone] = useState(false); const [error, setError] = useState("");
-  const invite = store.invites.find((item) => item.token === token);
-  return <main className="flex min-h-screen items-center justify-center bg-theme-bg p-4 text-theme-text"><section className="demo-card w-full max-w-lg space-y-5 p-6 sm:p-8"><p className="text-xs font-bold uppercase tracking-widest text-theme-accent">ConcertGo · Selamat datang</p><h1 className="text-2xl font-bold">Terima undangan tim</h1><DemoNotice />{!ready ? <p>Memeriksa undangan...</p> : done ? <><Message message="Akun demo berhasil diaktifkan. Pengguna baru sudah muncul di daftar pengguna admin." /><Link href="/admin/dashboard/users" className="demo-button demo-button-primary w-full">Lihat akun demo</Link></> : !invite || inviteStatus(invite) !== "pending" ? <><Message error message="Undangan sudah kedaluwarsa, dibatalkan, atau telah diterima." /><Link href="/admin/dashboard/invitations" className="demo-button demo-button-secondary">Kembali ke undangan</Link></> : <><p className="text-sm leading-6 text-theme-text-muted">Kamu diundang sebagai <strong className="text-theme-text">{invite.role}</strong> menggunakan email <strong className="break-all text-theme-text">{invite.email}</strong>.</p><form className="space-y-4" onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); const password = String(form.get("password")); const invalid = passwordError(password); if (invalid || password !== form.get("confirm")) { setError(invalid || "Konfirmasi kata sandi tidak cocok."); return; } try { store.acceptInvite(token, String(form.get("name"))); setDone(true); } catch (err) { setError(err instanceof Error ? err.message : "Aktivasi belum berhasil."); } }}><label className="demo-label">Nama lengkap<input name="name" required minLength={2} maxLength={100} autoComplete="name" className={inputClass} /></label><label className="demo-label">Kata sandi demo<input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} /></label><label className="demo-label">Konfirmasi kata sandi<input name="confirm" type="password" required autoComplete="new-password" className={inputClass} /></label><p className="text-xs leading-5 text-theme-text-light">Gunakan kata sandi contoh. Kata sandi tidak disimpan oleh simulasi ini.</p><Message message={error} error /><Button type="submit" className="w-full">Aktifkan akun demo</Button></form></>}</section></main>;
-}
-function InviteEntry() { const token = useSearchParams().get("token") || ""; return token.startsWith("demo-") ? <DemoAcceptInvite token={token} /> : <AcceptInviteForm />; }
 export default function AcceptInvitePage() {
-  return <Suspense fallback={<p className="p-10">Memuat undangan...</p>}><InviteEntry /></Suspense>;
+  return (
+    <Suspense fallback={<p className="p-10 text-center">Memuat undangan...</p>}>
+      <AcceptInviteForm />
+    </Suspense>
+  );
 }

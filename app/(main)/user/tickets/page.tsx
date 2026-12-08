@@ -1,2 +1,5 @@
-import { TicketsView } from "@/components/demo/user/tickets";
-export default function Page() { return <TicketsView />; }
+import { TicketsWalletView } from "@/components/tickets/TicketsWalletView";
+
+export default function TicketsPage() {
+  return <TicketsWalletView />;
+}

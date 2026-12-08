@@ -9,7 +9,7 @@
     "preview": "npm run build && npm run start",
     "test:auth": "node --test tests/auth-contract.test.cjs",
     "test:integration": "node --test tests/integration/*.test.cjs",
-    "test:demo": "node --test tests/demo/*.test.cjs",
+    "test:domain": "node --test tests/platform-domain.test.cjs",
     "test:e2e": "playwright test",
     "lint": "eslint"
   },

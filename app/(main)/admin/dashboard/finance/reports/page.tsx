@@ -1,56 +1,65 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
+import { money, orderStatus } from "@/lib/domain/model";
+import { Heading, Loading, StatCard } from "@/components/ui/PlatformUI";
 
-function formatIDR(amount: number) {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+export default function AdminFinanceReportsPage() {
+  const ready = usePlatformReady();
+  const store = usePlatformStore();
 
-const STATS = [
-  { label: "Total Pendapatan", value: formatIDR(4500000000), desc: "+12% dari bulan lalu" },
-  { label: "Platform Fee Terkumpul", value: formatIDR(225000000), desc: "5% dari total pendapatan" },
-  { label: "Tiket Terjual", value: "12.450", desc: "+800 tiket minggu ini" },
-];
+  if (!ready) return <Loading />;
 
-export default function LaporanPenjualanPage() {
+  const paid = store.orders.filter((o) => orderStatus(o) === "paid");
+  const gross = paid.reduce((s, o) => s + o.total, 0);
+  const feeTotal = paid.reduce((s, o) => s + o.fee, 0);
+  const discountTotal = paid.reduce((s, o) => s + o.discount, 0);
+  const totalTickets = paid.reduce((s, o) => s + o.qty, 0);
+
   return (
     <div className="space-y-6">
-      <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="flex justify-between items-center bg-theme-card-hover p-6 rounded-2xl shadow-sm border border-theme-border">
-        <div>
-          <h2 className="text-xl font-bold font-[var(--font-display,serif)] text-theme-text">Laporan Penjualan</h2>
-          <p className="text-sm text-theme-text-light mt-1">Ringkasan performa penjualan tiket dan pendapatan platform.</p>
-        </div>
-        <button className="bg-theme-card hover:bg-theme-border text-theme-text px-5 py-2.5 rounded-xl font-semibold shadow-sm border border-theme-border transition-all flex items-center gap-2">
-          <span>📥</span> Unduh PDF
-        </button>
-      </motion.div>
+      <Heading
+        eyebrow="Ringkasan Finansial"
+        title="Laporan Pendapatan"
+        description="Ikhtisar performa penjualan tiket, kontribusi kode promo COKLAT10, serta biaya layanan platform."
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {STATS.map((stat, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.1 + (i * 0.1) }}
-            className="bg-theme-card-hover rounded-2xl shadow-sm border border-theme-border p-6"
-          >
-            <p className="text-sm font-bold text-theme-text-light mb-2">{stat.label}</p>
-            <h3 className="text-3xl font-bold font-[var(--font-display,serif)] text-theme-text">{stat.value}</h3>
-            <p className="text-xs font-bold text-emerald-600 mt-2">{stat.desc}</p>
-          </motion.div>
-        ))}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Omzet Lunas" value={money(gross)} accent />
+        <StatCard label="Pendapatan Layanan (5%)" value={money(feeTotal)} />
+        <StatCard label="Total Diskon Promo" value={money(discountTotal)} />
+        <StatCard label="Total Tiket Terjual" value={totalTickets} />
       </div>
 
-      <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, delay: 0.4 }} className="bg-theme-card rounded-2xl shadow-sm border border-theme-border p-6 h-64 flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-4xl mb-4">📊</div>
-          <p className="text-theme-text-light font-medium">Grafik penjualan bulanan akan dirender di sini.</p>
+      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-6 shadow-xs space-y-4">
+        <h2 className="font-serif text-xl font-bold text-[var(--brown-espresso)]">
+          Ringkasan per Metode Pembayaran
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {["QRIS", "BCA Virtual Account", "Kartu Kredit"].map((method) => {
+            const matched = paid.filter((o) =>
+              o.method.toLowerCase().includes(method.split(" ")[0].toLowerCase()),
+            );
+            const sum = matched.reduce((acc, o) => acc + o.total, 0);
+            return (
+              <div
+                key={method}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-cream-secondary)]/60 p-4"
+              >
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--brown-mocha)]">
+                  {method}
+                </p>
+                <p className="mt-1.5 font-mono text-xl font-bold text-[var(--brown-espresso)]">
+                  {money(sum)}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--brown-mocha)]">
+                  {matched.length} transaksi lunas
+                </p>
+              </div>
+            );
+          })}
         </div>
-      </motion.div>
+      </section>
     </div>
   );
 }

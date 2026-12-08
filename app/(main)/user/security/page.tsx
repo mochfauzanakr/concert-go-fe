@@ -1,2 +1,5 @@
-import { SecurityView } from "@/components/demo/user/security";
-export default function Page() { return <SecurityView />; }
+import { SecurityView } from "@/components/account/SecurityView";
+
+export default function SecurityPage() {
+  return <SecurityView />;
+}

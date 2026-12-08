@@ -1,2 +1,5 @@
-import { TransactionsView } from "@/components/demo/admin/transactions";
-export default function Page() { return <TransactionsView />; }
+import { AdminTransactionsView } from "@/components/admin/AdminTransactionsView";
+
+export default function AdminTransactionsPage() {
+  return <AdminTransactionsView />;
+}

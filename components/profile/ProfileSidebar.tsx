@@ -1,64 +1,73 @@
+"use client";
+
 import Link from "next/link";
-import Image from "next/image";
-import { type UserProfile } from "@/types/user";
+import { Eye, Palette } from "lucide-react";
+import type { UserProfile } from "@/types/user.types";
+import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 
 export function LiveBerandaPreview({ profile }: { profile: UserProfile }) {
+  const ready = usePlatformReady();
+  const ticketsCount = usePlatformStore((s) => s.tickets.length);
+
   return (
-    <div className="overflow-hidden rounded-3xl border border-theme-border bg-theme-card p-5 shadow-sm">
-      <div className="flex items-center justify-between border-b border-theme-border pb-3">
-        <p className="text-xs font-bold uppercase tracking-wider text-[#d9691f]">
-          👁️ Live Preview di Beranda
+    <div className="overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-5 shadow-xs">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-terracotta)]">
+          <Eye size={14} /> Live Preview Profil
         </p>
-        <span className="text-[10px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full font-bold">
-          Auto Sync
-        </span>
       </div>
 
-      <p className="mt-2 text-xs text-theme-text-light leading-relaxed">
-        Berikut adalah simulasi bagaimana banner berandamu tampil saat membuka halaman utama:
+      <p className="mt-2.5 text-xs leading-relaxed text-[var(--brown-mocha)]">
+        Simulasi tampilan kartu identitas dan tema panggung pilihan Anda secara
+        real-time:
       </p>
 
-      {/* Mini Welcome Strip Simulation */}
-      <div className="relative mt-3 overflow-hidden rounded-2xl border border-theme-border p-4 text-theme-text shadow-inner min-h-[140px] flex flex-col justify-between">
+      {/* Mini Editorial Card Simulation */}
+      <div className="relative mt-3 flex min-h-[156px] flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-4 shadow-inner">
         {profile.bgCover ? (
           <>
-            <Image
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={profile.bgCover}
               alt="Preview Cover"
-              fill
-              className="absolute inset-0 object-cover"
+              className="absolute inset-0 h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/60 to-black/75" />
-            <div className="relative z-10 text-white">
-              <span className="rounded-full bg-[#d9691f] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
-                🎨 Tema Kustom Aktif
+            <div className="absolute inset-0 bg-gradient-to-r from-[#2A1C14]/90 via-[#2A1C14]/65 to-[#2A1C14]/75" />
+            <div className="relative z-10 text-[#FAF6F0]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-caramel)] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                <Palette size={10} /> Tema Kustom Aktif
               </span>
-              <p className="mt-1 font-[var(--font-display,serif)] text-base font-bold">
-                Halo, {profile.name}! 👋
+              <p className="mt-1.5 font-serif text-lg font-bold">
+                Halo, {profile.name}
               </p>
-              <p className="text-[11px] text-[#e8dcc4] mt-0.5 line-clamp-2">
-                2 e-tiket aktif · Favorit: {profile.favoriteGenre} di {profile.city}.
+              <p className="mt-0.5 line-clamp-2 text-[11px] text-[#FAF6F0]/80">
+                {ready ? ticketsCount : 0} E-Ticket aktif · Favorit:{" "}
+                {profile.favoriteGenre || "Jazz & Soul"} di{" "}
+                {profile.city || "Jakarta"}.
               </p>
             </div>
-            <div className="relative z-10 mt-2 flex justify-between items-center">
-              <span className="rounded-full bg-black/40 px-2 py-0.5 text-[10px] text-white/90">
-                Lihat Tiket Saya (3)
+            <div className="relative z-10 mt-3 flex items-center justify-between">
+              <span className="rounded-full bg-[#FAF6F0]/15 px-2.5 py-1 text-[10px] font-semibold text-[#FAF6F0] backdrop-blur-xs">
+                Tiket Saya ({ready ? ticketsCount : 0})
               </span>
             </div>
           </>
         ) : (
-          <div className="relative z-10">
-            <span className="rounded-full bg-[#d9691f] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
-              Akun Terverifikasi
-            </span>
-            <p className="mt-1 font-[var(--font-display,serif)] text-base font-bold text-theme-text">
-              Halo, {profile.name}! 👋
-            </p>
-            <p className="text-[11px] text-theme-text-muted mt-0.5">
-              Tampilan standar warm cream. Kamu punya 2 e-tiket aktif.
-            </p>
+          <div className="relative z-10 flex h-full flex-col justify-between bg-[var(--bg-cream-secondary)]/50">
+            <div>
+              <span className="inline-flex rounded-full bg-[var(--brown-espresso)] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--accent-gold)]">
+                Akun Terverifikasi
+              </span>
+              <p className="mt-1.5 font-serif text-lg font-bold text-[var(--brown-espresso)]">
+                Halo, {profile.name}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--brown-mocha)]">
+                Tema standar Coklat Krem-an. Anda memiliki{" "}
+                {ready ? ticketsCount : 0} E-Ticket aktif.
+              </p>
+            </div>
             <div className="mt-3">
-              <span className="rounded-full bg-theme-button px-3 py-1 text-[10px] text-white">
+              <span className="inline-block rounded-full bg-[var(--brown-espresso)] px-3 py-1 text-[10px] font-semibold text-[#FAF6F0]">
                 Lihat Tiket Saya
               </span>
             </div>
@@ -66,42 +75,14 @@ export function LiveBerandaPreview({ profile }: { profile: UserProfile }) {
         )}
       </div>
 
-      <div className="mt-4 pt-3 border-t border-theme-border text-center">
+      <div className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-center">
         <Link
           href="/user/homepage"
-          className="inline-flex items-center gap-1 text-xs font-bold text-[#d9691f] hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-terracotta)] hover:underline"
         >
           Kunjungi Beranda Sekarang →
         </Link>
       </div>
-    </div>
-  );
-}
-
-export function QuickActionCard() {
-  return (
-    <div className="rounded-3xl border border-theme-border bg-theme-card-hover/60 p-5 text-xs text-theme-text-muted space-y-3">
-      <p className="font-bold text-theme-text text-sm">Akses Cepat Pengguna</p>
-      <ul className="space-y-2 font-medium">
-        <li>
-          <Link href="/user/tickets" className="flex items-center justify-between text-theme-text hover:text-[#d9691f]">
-            <span>🎫 Daftar E-Tiket Saya</span>
-            <span>→</span>
-          </Link>
-        </li>
-        <li>
-          <Link href="/user/tickets/detail-tiket-beli" className="flex items-center justify-between text-theme-text hover:text-[#d9691f]">
-            <span>📲 QR Barcode & Bukti Bayar</span>
-            <span>→</span>
-          </Link>
-        </li>
-        <li>
-          <Link href="/user/homepage#rekomendasi" className="flex items-center justify-between text-theme-text hover:text-[#d9691f]">
-            <span>🎵 Rekomendasi Konser Baru</span>
-            <span>→</span>
-          </Link>
-        </li>
-      </ul>
     </div>
   );
 }

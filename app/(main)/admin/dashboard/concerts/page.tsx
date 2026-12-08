@@ -1,2 +1,5 @@
-import { EventsManagementView } from "@/components/demo/admin/events";
-export default function Page() { return <EventsManagementView />; }
+import { AdminConcertsView } from "@/components/admin/AdminConcertsView";
+
+export default function AdminConcertsPage() {
+  return <AdminConcertsView />;
+}

@@ -1,2 +1,5 @@
-import { ActivityView } from "@/components/demo/admin/activity";
-export default function Page() { return <ActivityView />; }
+import { AdminActivityView } from "@/components/admin/AdminActivityView";
+
+export default function AdminActivityPage() {
+  return <AdminActivityView />;
+}

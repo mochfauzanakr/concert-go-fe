@@ -1,2 +1,5 @@
-import { ApprovalsView } from "@/components/demo/admin/event-approval";
-export default function Page() { return <ApprovalsView />; }
+import { AdminApprovalView } from "@/components/admin/AdminApprovalView";
+
+export default function AdminEventApprovalPage() {
+  return <AdminApprovalView />;
+}

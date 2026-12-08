@@ -1,2 +1,5 @@
-import { NotificationsView } from "@/components/demo/user/notifications";
-export default function Page() { return <NotificationsView />; }
+import { NotificationsView } from "@/components/account/NotificationsView";
+
+export default function NotificationsPage() {
+  return <NotificationsView />;
+}

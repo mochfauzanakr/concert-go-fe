@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, Search, Bell, ClipboardList, MessageSquare } from "lucide-react";
 import { NAV_SECTIONS } from "./DashboardData";
+import { NavbarRealtimeClock } from "@/components/layout/NavbarRealtimeClock";
 
 export function AdminTopbar({
   onOpenSidebar,
@@ -64,6 +65,7 @@ export function AdminTopbar({
       </div>
 
       <div className="ml-auto flex items-center gap-2.5">
+        <NavbarRealtimeClock className="hidden sm:inline-flex" />
         <NotificationMenu
           pendingVerifCount={pendingVerifCount}
           pendingApprovalCount={pendingApprovalCount}

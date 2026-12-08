@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ChevronRight, Home, Menu, ShieldCheck, User, X } from "lucide-react";
 import { useSessionState } from "@/lib/session-state";
 import { ProfileDropdown } from "@/components/layout/ProfileDropdown";
+import { NavbarRealtimeClock } from "@/components/layout/NavbarRealtimeClock";
 
 type VisitorHeaderProps = {
   isLanding?: boolean;
@@ -329,6 +330,7 @@ export function VisitorHeader({
 
         {/* Aksi Kanan: bebas duplikasi dengan ProfileDropdown & tanpa jebakan login bagi guest */}
         <div className="cg-header-actions">
+          <NavbarRealtimeClock className="hidden sm:inline-flex" />
           {extraRightAction}
 
           {sessionUser ? (
@@ -387,6 +389,32 @@ export function VisitorHeader({
             >
               {mobileOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
+          )}
+        </div>
+      </div>
+
+      {/* Strip Utilitas Mobile (HP < 640px): Jam Real-Time & Navigasi Ringkas */}
+      <div className="border-t border-[var(--border-subtle)]/70 bg-[var(--bg-cream-primary)]/95 sm:hidden">
+        <div className="cg-container flex items-center justify-between gap-2 py-1.5">
+          <NavbarRealtimeClock align="left" showDate={false} />
+          {isLanding ? (
+            <Link
+              href={sessionUser ? "/user/events" : "/events"}
+              className="truncate text-[11px] font-bold text-[var(--accent-terracotta)]"
+            >
+              Katalog Konser →
+            </Link>
+          ) : (
+            <Link
+              href="/"
+              className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold text-[var(--brown-mocha)]"
+            >
+              <Home size={11} className="shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {resolveBreadcrumbs(pathname, Boolean(sessionUser)).at(-1)
+                  ?.label || "Beranda"}
+              </span>
+            </Link>
           )}
         </div>
       </div>

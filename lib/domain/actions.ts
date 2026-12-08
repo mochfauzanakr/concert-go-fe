@@ -425,11 +425,15 @@ export function createPlatformActions(
       );
       const stamp = now();
       const paid = Boolean(input.instantPay);
+      const cleanSeats = (input.seats || [])
+        .map((s) => s.trim())
+        .filter(Boolean);
       const order: PlatformOrder = {
         id,
         eventId: input.eventId,
         tier: tier.name,
         qty: input.qty,
+        seats: cleanSeats.length > 0 ? cleanSeats : undefined,
         unitPrice: tier.price,
         fee: pricing.fee,
         discount: pricing.discount,
@@ -446,13 +450,14 @@ export function createPlatformActions(
         paidAt: paid ? stamp : null,
       };
       const issuedTickets = paid
-        ? Array.from({ length: input.qty }, () => ({
+        ? Array.from({ length: input.qty }, (_, idx) => ({
             id: uid("TKT"),
             orderId: id,
             eventId: order.eventId,
             code: uid("CG-TKT"),
             holder: order.name,
             tier: order.tier,
+            seatLabel: order.seats?.[idx],
             usedAt: null,
           }))
         : [];
@@ -483,6 +488,31 @@ export function createPlatformActions(
       return id;
     },
 
+    updateOrderPayment(id, patch) {
+      set((state) => ({
+        orders: state.orders.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                ...(patch.method !== undefined ? { method: patch.method } : {}),
+                ...(patch.paymentUrl !== undefined
+                  ? { paymentUrl: patch.paymentUrl }
+                  : {}),
+                ...(patch.snapToken !== undefined
+                  ? { snapToken: patch.snapToken }
+                  : {}),
+                ...(patch.midtransOrderId !== undefined
+                  ? { midtransOrderId: patch.midtransOrderId }
+                  : {}),
+                ...(patch.paymentAttempt !== undefined
+                  ? { paymentAttempt: patch.paymentAttempt }
+                  : {}),
+              }
+            : item,
+        ),
+      }));
+    },
+
     payOrder(id) {
       const order = get().orders.find((item) => item.id === id);
       if (!order || orderStatus(order) !== "pending")
@@ -490,13 +520,14 @@ export function createPlatformActions(
       const event = eventById(get().events, order.eventId);
       if (!event || event.status !== "published")
         throw new Error("Acara tidak tersedia.");
-      const tickets = Array.from({ length: order.qty }, () => ({
+      const tickets = Array.from({ length: order.qty }, (_, idx) => ({
         id: uid("TKT"),
         orderId: id,
         eventId: order.eventId,
         code: uid("CG-TKT"),
         holder: order.name,
         tier: order.tier,
+        seatLabel: order.seats?.[idx],
         usedAt: null,
       }));
       set((state) => ({

@@ -37,6 +37,7 @@ export type PlatformOrder = {
   eventId: string;
   tier: string;
   qty: number;
+  seats?: string[];
   unitPrice: number;
   fee: number;
   discount: number;
@@ -45,6 +46,10 @@ export type PlatformOrder = {
   name: string;
   email: string;
   method: string;
+  paymentUrl?: string;
+  snapToken?: string;
+  midtransOrderId?: string;
+  paymentAttempt?: number;
   status: OrderStatus;
   createdAt: string;
   expiresAt: string;
@@ -58,6 +63,7 @@ export type PlatformTicket = {
   code: string;
   holder: string;
   tier: string;
+  seatLabel?: string;
   usedAt: string | null;
 };
 
@@ -137,6 +143,7 @@ export type CreateOrderInput = {
   eventId: string;
   tier: string;
   qty: number;
+  seats?: string[];
   name: string;
   email: string;
   method: string;
@@ -157,6 +164,16 @@ export type PlatformActions = {
   updateEvent: (id: string, date: string, venue: string) => void;
   cancelEvent: (id: string, reason: string) => void;
   createOrder: (input: CreateOrderInput) => string;
+  updateOrderPayment: (
+    id: string,
+    patch: {
+      method?: string;
+      paymentUrl?: string;
+      snapToken?: string;
+      midtransOrderId?: string;
+      paymentAttempt?: number;
+    },
+  ) => void;
   payOrder: (id: string) => void;
   cancelOrder: (id: string) => void;
   scanTicket: (code: string, eventId: string, actor?: string) => string;

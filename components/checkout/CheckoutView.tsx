@@ -2,24 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Calendar,
-  CreditCard,
-  Landmark,
-  MapPin,
-  QrCode,
-  ShieldCheck,
-  Sparkles,
-  Tag,
-} from "lucide-react";
 import { usePlatformReady, usePlatformStore } from "@/lib/store/platformStore";
 import {
   calculateOrderPricing,
   eventById,
-  fullDate,
   money,
   remainingSeats,
 } from "@/lib/domain/model";
+import {
+  getCuratedSeatsForTier,
+  isSeatedCuratedTier,
+} from "@/lib/domain/seats";
+import { normalizePaymentMethod } from "@/lib/midtrans-channels";
 import { useSessionState } from "@/lib/session-state";
 import {
   hasBackendSession,
@@ -40,9 +34,7 @@ import type { PlatformEvent } from "@/lib/domain/types";
 import {
   ActionLink,
   Badge,
-  Button,
   Empty,
-  EventImage,
   Loading,
   Message,
   UserShell,
@@ -50,27 +42,9 @@ import {
   useFeedback,
 } from "@/components/ui/PlatformUI";
 import { EditorialPageHero } from "@/components/ui/EditorialPageHero";
-
-const PAYMENT_METHODS = [
-  {
-    id: "QRIS",
-    label: "QRIS Instan",
-    desc: "Scan langsung via e-wallet / m-banking",
-    icon: QrCode,
-  },
-  {
-    id: "BCA Virtual Account",
-    label: "Virtual Account",
-    desc: "BCA, Mandiri, BNI, BRI otomatis",
-    icon: Landmark,
-  },
-  {
-    id: "Kartu Kredit",
-    label: "Kartu Kredit",
-    desc: "Visa & Mastercard terenkripsi",
-    icon: CreditCard,
-  },
-];
+import { SeatSelectorGrid } from "@/components/checkout/SeatSelectorGrid";
+import { CheckoutPaymentSection } from "@/components/checkout/CheckoutPaymentSection";
+import { CheckoutSummarySidebar } from "@/components/checkout/CheckoutSummarySidebar";
 
 function makeIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -93,6 +67,7 @@ export function CheckoutView() {
   const requestedTier = params.get("tier") || "";
   const requestedTicketTypeId = params.get("ticketTypeId") || "";
   const requestedPhaseId = params.get("phaseId") || "";
+  const requestedSeatsParam = params.get("seats") || "";
   const requestedQty = Number(params.get("qty") || 1);
   const requestedMethod = params.get("method") || "";
   const requestedPromo = (params.get("promo") || "").trim().toUpperCase();
@@ -109,6 +84,16 @@ export function CheckoutView() {
   const [availableSeats, setAvailableSeats] = useState<BackendSeat[]>([]);
   const [loadingSeats, setLoadingSeats] = useState(false);
   const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([]);
+  const [selectedCuratedSeats, setSelectedCuratedSeats] = useState<string[]>(
+    () =>
+      !isBackendMode && requestedSeatsParam
+        ? requestedSeatsParam
+            .split(",")
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean)
+            .slice(0, 4)
+        : [],
+  );
   const [submitting, setSubmitting] = useState(false);
 
   const localEvent = eventById(store.events, eventId);
@@ -125,9 +110,7 @@ export function CheckoutView() {
   const [name, setName] = useState("Nadia Kusuma");
   const [email, setEmail] = useState("nadia@concertgo.id");
   const [method, setMethod] = useState(() =>
-    PAYMENT_METHODS.some((m) => m.id === requestedMethod)
-      ? requestedMethod
-      : "QRIS",
+    normalizePaymentMethod(requestedMethod),
   );
   const [promoInput, setPromoInput] = useState(
     requestedPromo === "COKLAT10" ? "COKLAT10" : "",
@@ -232,7 +215,25 @@ export function CheckoutView() {
       .getTicketTypeSeats(activeBackendTT.id)
       .then((res) => {
         if (active) {
-          setAvailableSeats(Array.isArray(res.data) ? res.data : []);
+          const list = Array.isArray(res.data) ? res.data : [];
+          setAvailableSeats(list);
+          if (requestedSeatsParam) {
+            const wanted = requestedSeatsParam
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const validIds = wanted.filter((seatId) =>
+              list.some(
+                (s) =>
+                  s.id === seatId &&
+                  (s.status || "").toUpperCase() === "AVAILABLE",
+              ),
+            );
+            if (validIds.length > 0) {
+              setSelectedSeatIds(validIds.slice(0, 5));
+              setQty(validIds.slice(0, 5).length);
+            }
+          }
         }
       })
       .catch((error) => {
@@ -281,10 +282,25 @@ export function CheckoutView() {
     event.ticketTiers.find((t) => t.name === tier) || event.ticketTiers[0];
   const isSeatedBackend =
     isBackendMode && activeBackendTT?.seatingType === "SEATED";
+  const isSeatedCurated =
+    !isBackendMode &&
+    Boolean(chosenTier) &&
+    isSeatedCuratedTier(chosenTier!.name);
+  const curatedSeats = !isBackendMode && chosenTier && isSeatedCurated
+    ? getCuratedSeatsForTier(event.id, chosenTier.name, store.orders)
+    : [];
+  const validSelectedCuratedSeats = isSeatedCurated
+    ? selectedCuratedSeats.filter((label) =>
+        curatedSeats.some((s) => s.label === label && s.status === "AVAILABLE"),
+      )
+    : [];
+
   const maxQty = isBackendMode ? 5 : 4;
   const effectiveQty = isSeatedBackend
     ? Math.max(1, selectedSeatIds.length || qty)
-    : qty;
+    : isSeatedCurated
+      ? Math.max(1, validSelectedCuratedSeats.length || qty)
+      : qty;
 
   const phaseRemaining = activeBackendPhase
     ? pricingPhaseRemaining(activeBackendPhase)
@@ -296,7 +312,9 @@ export function CheckoutView() {
           ? Math.min(activeBackendTT?.availableCount ?? 0, phaseRemaining)
           : (activeBackendTT?.availableCount ?? 0),
       )
-    : remainingSeats(event, store.orders, chosenTier?.name);
+    : isSeatedCurated
+      ? curatedSeats.filter((s) => s.status === "AVAILABLE").length
+      : remainingSeats(event, store.orders, chosenTier?.name);
 
   const unitPrice = isBackendMode
     ? parseDecimal(activeBackendPhase?.price)
@@ -310,9 +328,29 @@ export function CheckoutView() {
       })()
     : calculateOrderPricing(
         unitPrice,
-        qty,
+        isSeatedCurated ? Math.max(1, validSelectedCuratedSeats.length) : qty,
         promoApplied ? "COKLAT10" : undefined,
       );
+
+  function toggleCuratedSeat(seatLabel: string) {
+    setSelectedCuratedSeats((prev) => {
+      const cleanPrev = prev.filter((label) =>
+        curatedSeats.some((s) => s.label === label && s.status === "AVAILABLE"),
+      );
+      if (cleanPrev.includes(seatLabel)) {
+        const next = cleanPrev.filter((label) => label !== seatLabel);
+        if (next.length > 0) setQty(next.length);
+        return next;
+      }
+      if (cleanPrev.length >= 4) {
+        fb.fail(new Error("Maksimal 4 kursi per pesanan."));
+        return cleanPrev;
+      }
+      const next = [...cleanPrev, seatLabel];
+      setQty(next.length);
+      return next;
+    });
+  }
 
   function toggleSeat(seatId: string) {
     setSelectedSeatIds((prev) => {
@@ -404,19 +442,61 @@ export function CheckoutView() {
       return;
     }
 
+    if (isSeatedCurated && validSelectedCuratedSeats.length === 0) {
+      fb.fail(
+        new Error("Pilih minimal 1 kursi tersedia untuk kategori tempat duduk ini."),
+      );
+      return;
+    }
+
+    setSubmitting(true);
     try {
+      const finalQty = isSeatedCurated ? validSelectedCuratedSeats.length : qty;
       const orderId = store.createOrder({
         eventId: event!.id,
         tier: chosenTier.name,
-        qty,
+        qty: finalQty,
+        seats: isSeatedCurated ? validSelectedCuratedSeats : undefined,
         name,
         email,
         method,
         promoCode: promoApplied ? "COKLAT10" : undefined,
       });
+
+      const snapRes = await fetch("/api/midtrans/snap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId,
+          amount: pricing.total,
+          customerName: name,
+          customerEmail: email,
+          paymentMethod: method,
+          attempt: 1,
+        }),
+      });
+      if (snapRes.ok) {
+        const snapData = (await snapRes.json()) as {
+          midtransOrderId?: string;
+          token?: string;
+          redirectUrl?: string;
+        };
+        if (snapData.redirectUrl) {
+          store.updateOrderPayment(orderId, {
+            method,
+            paymentUrl: snapData.redirectUrl,
+            snapToken: snapData.token,
+            midtransOrderId: snapData.midtransOrderId,
+            paymentAttempt: 1,
+          });
+        }
+      }
+
       router.push(`/user/orders/${orderId}`);
     } catch (error) {
       fb.fail(error);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -527,55 +607,13 @@ export function CheckoutView() {
                 </div>
 
                 {isSeatedBackend ? (
-                  <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-cream-secondary)]/70 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[var(--brown-espresso)]">
-                        Pilih Kursi (Dipilih: {selectedSeatIds.length} / maks.{" "}
-                        {maxQty})
-                      </span>
-                      <span className="text-[var(--brown-mocha)]">
-                        Tersedia:{" "}
-                        {
-                          availableSeats.filter((s) => s.status === "AVAILABLE")
-                            .length
-                        }{" "}
-                        kursi
-                      </span>
-                    </div>
-                    {loadingSeats ? (
-                      <p className="text-xs text-[var(--brown-mocha)]">
-                        Memuat denah kursi dari server...
-                      </p>
-                    ) : availableSeats.length === 0 ? (
-                      <p className="text-xs text-[var(--accent-terracotta)]">
-                        Belum ada kursi tersedia untuk kategori ini.
-                      </p>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {availableSeats.map((seat) => {
-                          const isSelected = selectedSeatIds.includes(seat.id);
-                          const isAvailable = seat.status === "AVAILABLE";
-                          return (
-                            <button
-                              key={seat.id}
-                              type="button"
-                              disabled={!isAvailable}
-                              onClick={() => toggleSeat(seat.id)}
-                              className={`rounded-xl border px-3 py-2 font-mono text-xs font-bold transition ${
-                                isSelected
-                                  ? "border-[var(--brown-espresso)] bg-[var(--brown-espresso)] text-[var(--accent-gold)]"
-                                  : isAvailable
-                                    ? "cursor-pointer border-[var(--border-strong)] bg-[var(--bg-cream-card)] text-[var(--brown-espresso)] hover:border-[var(--accent-caramel)]"
-                                    : "cursor-not-allowed border-dashed border-[var(--border-subtle)] bg-[var(--bg-cream-muted)] text-[var(--brown-mocha)]/60 line-through"
-                              }`}
-                            >
-                              {seat.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                  <SeatSelectorGrid
+                    seats={availableSeats}
+                    selectedIds={selectedSeatIds}
+                    maxSelect={maxQty}
+                    loading={loadingSeats}
+                    onToggle={toggleSeat}
+                  />
                 ) : (
                   <label className="block space-y-1.5 text-xs font-bold text-[var(--brown-cocoa)]">
                     <span>
@@ -597,35 +635,55 @@ export function CheckoutView() {
                 )}
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block space-y-1.5 text-xs font-bold text-[var(--brown-cocoa)]">
-                  <span>Kategori Tiket</span>
-                  <select
-                    aria-label="Kategori tiket"
-                    value={chosenTier?.name || ""}
-                    onChange={(e) => setTier(e.target.value)}
-                    className={inputClass}
-                  >
-                    {event.ticketTiers.map((item) => (
-                      <option key={item.name} value={item.name}>
-                        {item.name} — {money(item.price)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1.5 text-xs font-bold text-[var(--brown-cocoa)]">
-                  <span>Jumlah Tiket (Sisa {seats})</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={Math.min(4, Math.max(1, seats))}
-                    value={qty}
-                    onChange={(e) =>
-                      setQty(Math.min(4, Math.max(1, Number(e.target.value) || 1)))
-                    }
-                    className={inputClass}
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-xs font-bold text-[var(--brown-cocoa)]">
+                    <span>Kategori Tiket</span>
+                    <select
+                      aria-label="Kategori tiket"
+                      value={chosenTier?.name || ""}
+                      onChange={(e) => {
+                        setTier(e.target.value);
+                        setSelectedCuratedSeats([]);
+                      }}
+                      className={inputClass}
+                    >
+                      {event.ticketTiers.map((item) => (
+                        <option key={item.name} value={item.name}>
+                          {item.name} — {money(item.price)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {!isSeatedCurated && (
+                    <label className="block space-y-1.5 text-xs font-bold text-[var(--brown-cocoa)]">
+                      <span>Jumlah Tiket (Sisa {seats})</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.min(4, Math.max(1, seats))}
+                        value={qty}
+                        onChange={(e) =>
+                          setQty(
+                            Math.min(4, Math.max(1, Number(e.target.value) || 1)),
+                          )
+                        }
+                        className={inputClass}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {isSeatedCurated && (
+                  <SeatSelectorGrid
+                    seats={curatedSeats}
+                    selectedIds={validSelectedCuratedSeats}
+                    maxSelect={4}
+                    showStageBar
+                    selectedSummaryLabels={validSelectedCuratedSeats}
+                    onToggle={toggleCuratedSeat}
                   />
-                </label>
+                )}
               </div>
             )}
           </div>
@@ -664,157 +722,34 @@ export function CheckoutView() {
             )}
           </div>
 
-          <div className="space-y-4 border-t border-[var(--border-subtle)] pt-5">
-            <h2 className="font-serif text-xl font-bold text-[var(--brown-espresso)]">
-              3. Metode Pembayaran{isBackendMode ? "" : " & Kode Promo"}
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {PAYMENT_METHODS.map((m) => {
-                const Icon = m.icon;
-                const active = method === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setMethod(m.id)}
-                    className={`cursor-pointer rounded-2xl border p-3.5 text-left transition ${
-                      active
-                        ? "border-[var(--brown-espresso)] bg-[var(--bg-cream-secondary)] text-[var(--brown-espresso)] shadow-xs"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-cream-primary)] text-[var(--brown-cocoa)] hover:border-[var(--accent-caramel)]"
-                    }`}
-                  >
-                    <Icon
-                      size={18}
-                      className={
-                        active
-                          ? "text-[var(--accent-terracotta)]"
-                          : "text-[var(--brown-mocha)]"
-                      }
-                    />
-                    <strong className="mt-2 block text-xs font-bold">
-                      {m.label}
-                    </strong>
-                    <span className="mt-0.5 block text-[11px] leading-snug text-[var(--brown-mocha)]">
-                      {m.desc}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {!isBackendMode && (
-              <div className="space-y-2 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-cream-secondary)]/65 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-[var(--brown-espresso)]">
-                    <Tag size={14} className="text-[var(--accent-caramel)]" />
-                    Kode Promo
-                  </span>
-                  {!promoApplied && (
-                    <button
-                      type="button"
-                      onClick={() => applyPromo("COKLAT10")}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--brown-espresso)] px-3 py-1 font-mono text-[11px] font-bold text-[var(--accent-gold)] transition hover:bg-[var(--brown-cocoa)]"
-                    >
-                      <Sparkles size={11} /> Pakai COKLAT10 (-10%)
-                    </button>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder="Masukkan kode promo (COKLAT10)"
-                    className={`${inputClass} !bg-[var(--bg-cream-card)] font-mono uppercase`}
-                  />
-                  <Button tone="secondary" onClick={() => applyPromo()}>
-                    {promoApplied ? "Aktif ✓" : "Terapkan"}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
+          <CheckoutPaymentSection
+            isBackendMode={isBackendMode}
+            method={method}
+            onSelectMethod={setMethod}
+            promoInput={promoInput}
+            promoApplied={promoApplied}
+            onPromoInputChange={setPromoInput}
+            onApplyPromo={applyPromo}
+          />
         </div>
 
-        <aside className="lg:col-span-5">
-          <div className="sticky top-24 space-y-5 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] p-6 shadow-md">
-            <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-cream-secondary)]">
-              <div className="relative h-36 overflow-hidden bg-[var(--brown-espresso)]">
-                <EventImage
-                  src={event.image}
-                  alt={event.title}
-                  style={{ objectPosition: event.imagePos || "center center" }}
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#2A1C14]/85 via-[#2A1C14]/20 to-transparent" />
-                <div className="absolute bottom-3 left-3.5 right-3.5 text-[#FAF6F0]">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4A977]">
-                    {event.genre}
-                  </span>
-                  <h2 className="font-serif text-lg font-bold leading-snug">
-                    {event.title}
-                  </h2>
-                </div>
-              </div>
-              <div className="space-y-1 px-4 py-3 text-xs text-[var(--brown-cocoa)]">
-                <p className="flex items-center gap-2">
-                  <Calendar size={13} className="text-[var(--accent-caramel)]" />
-                  {fullDate(event.eventDate)} · {event.time}
-                </p>
-                <p className="flex items-center gap-2">
-                  <MapPin size={13} className="text-[var(--accent-caramel)]" />
-                  {event.venue}, {event.city}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 border-y border-dashed border-[var(--border-strong)] py-4 text-sm">
-              <div className="flex justify-between text-[var(--brown-cocoa)]">
-                <span>
-                  {isBackendMode
-                    ? `${activeBackendTT?.name || "Tiket"} · ${activeBackendPhase?.name || ""}`
-                    : chosenTier?.name}{" "}
-                  ({effectiveQty}x)
-                </span>
-                <span className="font-mono font-semibold">
-                  {money(pricing.subtotal)}
-                </span>
-              </div>
-              <div className="flex justify-between text-[var(--brown-cocoa)]">
-                <span>Biaya Layanan (5%)</span>
-                <span className="font-mono">{money(pricing.fee)}</span>
-              </div>
-              {pricing.discount > 0 && (
-                <div className="flex justify-between font-semibold text-[var(--status-sage)]">
-                  <span>Diskon COKLAT10 (10%)</span>
-                  <span className="font-mono">-{money(pricing.discount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between pt-2 text-base font-bold text-[var(--brown-espresso)]">
-                <span>Total Pembayaran</span>
-                <span className="font-mono">{money(pricing.total)}</span>
-              </div>
-            </div>
-
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={
-                submitting ||
-                seats <= 0 ||
-                (isSeatedBackend && selectedSeatIds.length === 0)
-              }
-            >
-              {submitting
-                ? "Memproses Pesanan..."
-                : "Buat Pesanan & Lanjut Bayar →"}
-            </Button>
-
-            <p className="flex items-center justify-center gap-1.5 text-center text-xs text-[var(--brown-mocha)]">
-              <ShieldCheck size={14} className="text-[var(--status-sage)]" />
-              Harga final transparan tanpa biaya tambahan tersembunyi.
-            </p>
-          </div>
-        </aside>
+        <CheckoutSummarySidebar
+          event={event}
+          tierLineLabel={
+            isBackendMode
+              ? `${activeBackendTT?.name || "Tiket"} · ${activeBackendPhase?.name || ""}`
+              : chosenTier?.name || "Tiket"
+          }
+          effectiveQty={effectiveQty}
+          pricing={pricing}
+          submitting={submitting}
+          submitDisabled={
+            submitting ||
+            seats <= 0 ||
+            (isSeatedBackend && selectedSeatIds.length === 0) ||
+            (isSeatedCurated && validSelectedCuratedSeats.length === 0)
+          }
+        />
       </form>
     </UserShell>
   );

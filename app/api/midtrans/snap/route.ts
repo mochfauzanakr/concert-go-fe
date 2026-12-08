@@ -1,0 +1,127 @@
+import { NextResponse } from "next/server";
+import { mapMidtransEnabledPayments } from "@/lib/midtrans-channels";
+
+type SnapRequestBody = {
+  orderId: string;
+  amount: number;
+  customerName?: string;
+  customerEmail?: string;
+  paymentMethod?: string;
+  attempt?: number;
+};
+
+export async function POST(req: Request) {
+  const serverKey = (process.env.MIDTRANS_SERVER_KEY || "").trim();
+  if (!serverKey) {
+    return NextResponse.json(
+      {
+        error:
+          "MIDTRANS_SERVER_KEY belum dikonfigurasi di .env.local frontend.",
+      },
+      { status: 500 },
+    );
+  }
+
+  let body: SnapRequestBody;
+  try {
+    body = (await req.json()) as SnapRequestBody;
+  } catch {
+    return NextResponse.json(
+      { error: "Payload request tidak valid." },
+      { status: 400 },
+    );
+  }
+
+  const orderId = (body.orderId || "").trim();
+  const grossAmount = Math.round(Number(body.amount) || 0);
+  if (!orderId || grossAmount <= 0) {
+    return NextResponse.json(
+      { error: "orderId dan amount (> 0) wajib diisi." },
+      { status: 400 },
+    );
+  }
+
+  const attempt =
+    Number.isFinite(body.attempt) && (body.attempt as number) > 1
+      ? Math.floor(body.attempt as number)
+      : 1;
+  const suffix = attempt > 1 ? `-P${attempt}-${Date.now().toString(36).slice(-4).toUpperCase()}` : "";
+  const midtransOrderId = `${orderId}${suffix}`.slice(0, 50);
+
+  const isProd =
+    (process.env.MIDTRANS_IS_PRODUCTION || "").trim().toLowerCase() === "true";
+  const snapUrl = isProd
+    ? "https://app.midtrans.com/snap/v1/transactions"
+    : "https://app.sandbox.midtrans.com/snap/v1/transactions";
+
+  const origin = req.headers.get("origin") || "http://localhost:3100";
+  const enabledPayments = mapMidtransEnabledPayments(body.paymentMethod);
+
+  const payload: Record<string, unknown> = {
+    transaction_details: {
+      order_id: midtransOrderId,
+      gross_amount: grossAmount,
+    },
+    customer_details: {
+      first_name: (body.customerName || "Pembeli Concert-Go").slice(0, 50),
+      email: (body.customerEmail || "buyer@concertgo.id").trim(),
+    },
+    callbacks: {
+      finish: `${origin}/user/orders/${encodeURIComponent(orderId)}`,
+    },
+  };
+
+  if (enabledPayments && enabledPayments.length > 0) {
+    payload.enabled_payments = enabledPayments;
+  }
+
+  const auth = Buffer.from(`${serverKey}:`).toString("base64");
+
+  try {
+    const upstream = await fetch(snapUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Basic ${auth}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const text = await upstream.text();
+    let parsed: { token?: string; redirect_url?: string; error_messages?: string[] } = {};
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // keep raw text fallback
+    }
+
+    if (!upstream.ok || (!parsed.token && !parsed.redirect_url)) {
+      return NextResponse.json(
+        {
+          error:
+            parsed.error_messages?.join(", ") ||
+            `Midtrans menolak permintaan (${upstream.status}).`,
+        },
+        { status: upstream.status >= 400 ? upstream.status : 502 },
+      );
+    }
+
+    return NextResponse.json({
+      midtransOrderId,
+      token: parsed.token || "",
+      redirectUrl: parsed.redirect_url || "",
+      paymentMethod: body.paymentMethod || "QRIS",
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? `Gagal menghubungi Midtrans: ${error.message}`
+            : "Gagal menghubungi Midtrans.",
+      },
+      { status: 502 },
+    );
+  }
+}

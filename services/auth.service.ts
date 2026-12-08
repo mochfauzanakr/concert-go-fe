@@ -91,6 +91,8 @@ export const authService = {
     });
   },
   googleLogin() {
+    // External backend OAuth redirect endpoint (not a Next.js page route)
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(`${API_URL}/auth/google/login`);
   },
   async completeGoogleLogin(query: string): Promise<User> {

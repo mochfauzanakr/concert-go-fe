@@ -3,7 +3,7 @@
 import type { FormEvent } from "react";
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { authService } from "@/services/auth.service";
 import { ApiError } from "@/services/api-client";
@@ -24,6 +24,7 @@ const BACKOFFICE_ACCOUNTS = SEEDED_ACCOUNTS.filter((acc) =>
 );
 
 function BackOfficeLoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const returnTo = searchParams.get("returnTo");
 
@@ -35,7 +36,7 @@ function BackOfficeLoginForm() {
 
   function redirectAfterLogin(roleId?: number | null) {
     const target = safeReturnPath(returnTo, roleId);
-    window.location.href = target;
+    router.replace(target);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -105,7 +106,7 @@ function BackOfficeLoginForm() {
     if (!found) return;
     const user = toSessionUser(found);
     applySessionUser(user, "local");
-    window.location.href = landingPathForRole(found.roleId);
+    router.replace(landingPathForRole(found.roleId));
   }
 
   return (

@@ -126,31 +126,37 @@ export function OrdersView() {
   }
 
   const usingBackend = backendOrders !== null;
-  const unifiedOrders: UnifiedOrderCard[] = usingBackend
-    ? backendOrders.map((o) => ({
-        id: o.id,
-        displayCode: o.orderCode,
-        eventId: o.eventId,
-        status: mapBackendOrderStatus(o),
-        total: parseDecimal(o.totalAmount),
-        expiresAt: o.expiresAt,
-        createdAt: o.createdAt,
-        subtitle: `Dibuat ${dateTime(o.createdAt)}`,
-        isBackend: true,
-      }))
-    : store.orders.map((o) => ({
-        id: o.id,
-        displayCode: o.id,
-        eventId: o.eventId,
-        status: orderStatus(o),
-        total: o.total,
-        expiresAt: o.expiresAt,
-        createdAt: o.createdAt,
-        subtitle: `${o.tier} · ${o.method}`,
-        qtyLabel: `${o.qty} Tiket`,
-        promoCode: o.promoCode,
-        isBackend: false,
-      }));
+  const backendUnified: UnifiedOrderCard[] = (backendOrders || []).map((o) => ({
+    id: o.id,
+    displayCode: o.orderCode,
+    eventId: o.eventId,
+    status: mapBackendOrderStatus(o),
+    total: parseDecimal(o.totalAmount),
+    expiresAt: o.expiresAt,
+    createdAt: o.createdAt,
+    subtitle: `Dibuat ${dateTime(o.createdAt)} · Midtrans / Resmi`,
+    isBackend: true,
+  }));
+  const backendIdSet = new Set(backendUnified.map((o) => o.id));
+  const localUnified: UnifiedOrderCard[] = store.orders
+    .filter((o) => !backendIdSet.has(o.id))
+    .map((o) => ({
+      id: o.id,
+      displayCode: o.id,
+      eventId: o.eventId,
+      status: orderStatus(o),
+      total: o.total,
+      expiresAt: o.expiresAt,
+      createdAt: o.createdAt,
+      subtitle: `${o.tier} · ${o.method}`,
+      qtyLabel: `${o.qty} Tiket`,
+      promoCode: o.promoCode,
+      isBackend: false,
+    }));
+  const unifiedOrders: UnifiedOrderCard[] = [
+    ...backendUnified,
+    ...localUnified,
+  ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   const paidOrders = unifiedOrders.filter((o) => o.status === "paid");
   const pendingCount = unifiedOrders.filter(
@@ -306,6 +312,9 @@ export function OrdersView() {
                         <ShoppingBag size={12} /> {order.displayCode}
                       </span>
                       <Badge tone={meta.tone}>{meta.label}</Badge>
+                      <Badge tone={order.isBackend ? "info" : "neutral"}>
+                        {order.isBackend ? "Midtrans / Resmi" : "Katalog Lokal"}
+                      </Badge>
                       {order.promoCode && (
                         <Badge tone="info">Promo {order.promoCode}</Badge>
                       )}

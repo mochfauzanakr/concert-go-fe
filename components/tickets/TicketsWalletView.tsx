@@ -154,20 +154,23 @@ export function TicketsWalletView() {
   }
 
   const usingBackend = backendTickets !== null;
-  const tickets: UnifiedWalletTicket[] = usingBackend
-    ? backendTickets
-    : store.tickets.map((t) => ({
-        id: t.id,
-        orderId: t.orderId,
-        orderCode: t.orderId,
-        eventId: t.eventId,
-        code: t.code,
-        qrValue: t.code,
-        holder: t.holder,
-        tier: t.tier,
-        usedAt: t.usedAt,
-        isBackend: false,
-      }));
+  const backendList = backendTickets || [];
+  const backendIdSet = new Set(backendList.map((t) => t.id));
+  const localList: UnifiedWalletTicket[] = store.tickets
+    .filter((t) => !backendIdSet.has(t.id))
+    .map((t) => ({
+      id: t.id,
+      orderId: t.orderId,
+      orderCode: t.orderId,
+      eventId: t.eventId,
+      code: t.code,
+      qrValue: t.code,
+      holder: t.holder,
+      tier: t.seatLabel ? `${t.tier} · Kursi ${t.seatLabel}` : t.tier,
+      usedAt: t.usedAt,
+      isBackend: false,
+    }));
+  const tickets: UnifiedWalletTicket[] = [...backendList, ...localList];
 
   const activeCount = tickets.filter((t) => !t.usedAt && !t.revoked).length;
   const usedCount = tickets.filter((t) => Boolean(t.usedAt)).length;
@@ -572,7 +575,9 @@ export function TicketDetailView({
           code: localTicket.code,
           qrValue: localTicket.code,
           holder: localTicket.holder,
-          tier: localTicket.tier,
+          tier: localTicket.seatLabel
+            ? `${localTicket.tier} · Kursi ${localTicket.seatLabel}`
+            : localTicket.tier,
           usedAt: localTicket.usedAt,
           isBackend: false,
         }

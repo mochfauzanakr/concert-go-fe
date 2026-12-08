@@ -125,23 +125,25 @@ export function TicketWalletModal({
 
   if (!open) return null;
 
-  const tickets: ModalTicketItem[] =
-    backendTickets !== null
-      ? backendTickets
-      : localTickets.map((t) => {
-          const ord = localOrders.find((o) => o.id === t.orderId);
-          return {
-            id: t.id,
-            eventId: t.eventId,
-            code: t.code,
-            qrValue: t.code,
-            holder: t.holder,
-            tier: t.tier,
-            method: ord?.method || "QRIS",
-            total: ord?.total ?? 0,
-            usedAt: t.usedAt,
-          };
-        });
+  const backendList = backendTickets || [];
+  const backendIdSet = new Set(backendList.map((t) => t.id));
+  const localList: ModalTicketItem[] = localTickets
+    .filter((t) => !backendIdSet.has(t.id))
+    .map((t) => {
+      const ord = localOrders.find((o) => o.id === t.orderId);
+      return {
+        id: t.id,
+        eventId: t.eventId,
+        code: t.code,
+        qrValue: t.code,
+        holder: t.holder,
+        tier: t.seatLabel ? `${t.tier} · Kursi ${t.seatLabel}` : t.tier,
+        method: ord?.method || "QRIS",
+        total: ord?.total ?? 0,
+        usedAt: t.usedAt,
+      };
+    });
+  const tickets: ModalTicketItem[] = [...backendList, ...localList];
 
   return (
     <div

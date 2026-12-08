@@ -129,27 +129,9 @@ export function ConcertCarouselRow({
             </Link>
           )}
           {totalPages > 1 && (
-            <>
-              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] px-3 py-1 font-mono text-[11px] font-bold text-[var(--brown-mocha)]">
-                {safePage + 1} / {totalPages}
-              </span>
-              <button
-                type="button"
-                onClick={() => goPrev()}
-                aria-label={`Slide sebelumnya untuk ${title}`}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] text-[var(--brown-espresso)] shadow-2xs transition hover:border-[var(--accent-caramel)] hover:bg-[var(--brown-espresso)] hover:text-[var(--bg-cream-primary)]"
-              >
-                <ChevronLeft size={17} />
-              </button>
-              <button
-                type="button"
-                onClick={() => goNext()}
-                aria-label={`Slide berikutnya untuk ${title}`}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] text-[var(--brown-espresso)] shadow-2xs transition hover:border-[var(--accent-caramel)] hover:bg-[var(--brown-espresso)] hover:text-[var(--bg-cream-primary)]"
-              >
-                <ChevronRight size={17} />
-              </button>
-            </>
+            <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-cream-card)] px-3 py-1 font-mono text-[11px] font-bold text-[var(--brown-mocha)]">
+              {safePage + 1} / {totalPages}
+            </span>
           )}
         </div>
       </div>
@@ -161,17 +143,17 @@ export function ConcertCarouselRow({
               type="button"
               onClick={() => goPrev()}
               aria-label={`Sebelumnya di ${title}`}
-              className="absolute -left-4 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream-card)]/95 text-[var(--brown-espresso)] shadow-lg backdrop-blur-xs transition hover:scale-105 hover:border-[var(--accent-caramel)] hover:bg-[var(--accent-caramel)] hover:text-white xl:flex"
+              className="absolute -left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream-card)]/95 text-[var(--brown-espresso)] shadow-lg backdrop-blur-xs transition hover:scale-105 hover:border-[var(--accent-caramel)] hover:bg-[var(--accent-caramel)] hover:text-white xl:-left-4 xl:h-11 xl:w-11"
             >
-              <ChevronLeft size={20} />
+              <ChevronLeft size={19} />
             </button>
             <button
               type="button"
               onClick={() => goNext()}
               aria-label={`Selanjutnya di ${title}`}
-              className="absolute -right-4 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream-card)]/95 text-[var(--brown-espresso)] shadow-lg backdrop-blur-xs transition hover:scale-105 hover:border-[var(--accent-caramel)] hover:bg-[var(--accent-caramel)] hover:text-white xl:flex"
+              className="absolute -right-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream-card)]/95 text-[var(--brown-espresso)] shadow-lg backdrop-blur-xs transition hover:scale-105 hover:border-[var(--accent-caramel)] hover:bg-[var(--accent-caramel)] hover:text-white xl:-right-4 xl:h-11 xl:w-11"
             >
-              <ChevronRight size={20} />
+              <ChevronRight size={19} />
             </button>
           </>
         )}

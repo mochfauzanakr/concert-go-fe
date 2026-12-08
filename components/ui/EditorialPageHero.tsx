@@ -48,7 +48,7 @@ export function EditorialPageHero({
                 {eyebrow}
               </p>
             )}
-            <h1 className="font-serif text-3xl font-bold leading-tight tracking-tight text-[#FAF6F0] sm:text-4xl">
+            <h1 className="break-words font-serif text-2xl font-bold leading-tight tracking-tight text-[#FAF6F0] sm:text-4xl">
               {title}
             </h1>
             <p className="text-sm leading-relaxed text-[#FAF6F0]/80 sm:text-[15px]">
@@ -78,7 +78,7 @@ export function EditorialPageHero({
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#D4A977]">
                   {stat.label}
                 </p>
-                <p className="mt-1 font-serif text-2xl font-bold leading-tight text-[#FAF6F0]">
+                <p className="mt-1 break-words font-serif text-xl font-bold leading-tight text-[#FAF6F0] sm:text-2xl">
                   {stat.value}
                 </p>
                 {stat.hint && (

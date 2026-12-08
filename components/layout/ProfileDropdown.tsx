@@ -195,7 +195,7 @@ export function ProfileDropdown({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.97 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 z-50 mt-2.5 w-76 overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-primary)] p-2.5 shadow-2xl"
+            className="absolute right-0 z-50 mt-2.5 max-h-[78dvh] w-[min(19rem,calc(100vw-1.5rem))] overflow-y-auto rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-cream-primary)] p-2.5 shadow-2xl"
           >
             {/* Account Summary Card (klik untuk membuka Profil) */}
             <Link

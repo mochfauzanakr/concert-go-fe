@@ -8,7 +8,7 @@ import { createPlatformActions } from "@/lib/domain/actions";
 import { safeLocalStorage } from "@/lib/userProfile";
 import type { PlatformStore } from "@/lib/domain/types";
 
-export const PLATFORM_STORAGE_KEY = "concertgo-platform-v3";
+export const PLATFORM_STORAGE_KEY = "concertgo-platform-v4";
 
 export const usePlatformStore = create<PlatformStore>()(
   persist(

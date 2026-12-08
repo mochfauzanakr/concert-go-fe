@@ -274,15 +274,7 @@ export function createInitialPlatformData(): PlatformData {
         sentAt: stamp,
       },
     ],
-    tickets: [0, 1].map((index) => ({
-      id: `TKT-2026-491${index}`,
-      orderId: orders[0].id,
-      eventId: first.id,
-      code: `CG-2026-491${index}-VIP`,
-      holder: "Nadia Kusuma",
-      tier: first.ticketTiers[0].name,
-      usedAt: null,
-    })),
+    tickets: [],
     notifications: [
       {
         id: "ntf-1",

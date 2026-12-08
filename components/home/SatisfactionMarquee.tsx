@@ -1,155 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
-type SatisfactionReview = {
-  id: string;
-  name: string;
-  role: string;
-  city: string;
-  rating: number;
-  highlight: string;
-  quote: string;
-  variant: "cream" | "espresso" | "almond";
-};
-
-const TOP_ROW_REVIEWS: SatisfactionReview[] = [
-  {
-    id: "rev-1",
-    name: "Dinda Ayu",
-    role: "Mahasiswi",
-    city: "Jakarta",
-    rating: 5,
-    highlight: "Checkout < 2 Menit",
-    quote:
-      "Beli tiket di web Concert-Go cepat banget, nggak ribet pindah-pindah halaman. QR E-Ticket langsung muncul di dompet Tiket Saya.",
-    variant: "cream",
-  },
-  {
-    id: "rev-2",
-    name: "Reza Pratama",
-    role: "Product Designer",
-    city: "Bandung",
-    rating: 5,
-    highlight: "Tampilan Nyaman di Mata",
-    quote:
-      "Jujur ini web tiket konser paling adem yang pernah saya pakai. Informasinya rapi, nggak penuh pop-up iklan, dan enak dilihat di HP maupun laptop.",
-    variant: "espresso",
-  },
-  {
-    id: "rev-3",
-    name: "Amel Santoso",
-    role: "Content Creator",
-    city: "Bali",
-    rating: 5,
-    highlight: "Filter Genre Lengkap",
-    quote:
-      "Suka banget fitur filter kota dan genre musik Indonesia-nya. Mau cari konser Jazz, Indie Folk, sampai Koplo tinggal sekali klik langsung ketemu.",
-    variant: "almond",
-  },
-  {
-    id: "rev-4",
-    name: "Bram Tantular",
-    role: "Musisi Indie",
-    city: "Yogyakarta",
-    rating: 5,
-    highlight: "Harga 100% Transparan",
-    quote:
-      "Rincian harga tiket dan biaya layanan langsung kelihatan jelas dari awal sebelum bayar. Nggak ada kejutan biaya tersembunyi di akhir.",
-    variant: "cream",
-  },
-  {
-    id: "rev-5",
-    name: "Naya Karisma",
-    role: "Pecinta Konser",
-    city: "Solo",
-    rating: 5,
-    highlight: "Peta Zona Jelas",
-    quote:
-      "Peta zona panggung interaktifnya sangat membantu buat milih kursi VIP atau balkon. Jadi tahu persis posisi dan sisa kuotanya.",
-    variant: "espresso",
-  },
-  {
-    id: "rev-6",
-    name: "Fajar Wicaksono",
-    role: "Fotografer Event",
-    city: "Surabaya",
-    rating: 5,
-    highlight: "Scan Gerbang Lancar",
-    quote:
-      "E-Ticket ber-QR dari web ini super gampang dibuka ulang pas antre di venue. Petugas scan langsung terbaca dalam hitungan detik.",
-    variant: "almond",
-  },
-];
-
-const BOTTOM_ROW_REVIEWS: SatisfactionReview[] = [
-  {
-    id: "rev-7",
-    name: "Siti Rahmawati",
-    role: "Karyawan Swasta",
-    city: "Jakarta",
-    rating: 5,
-    highlight: "Bayar via QRIS Instan",
-    quote:
-      "Pembayaran QRIS-nya praktis banget, selesai scan langsung terbit e-ticket. Kode promo COKLAT10 juga langsung kepotong otomatis.",
-    variant: "espresso",
-  },
-  {
-    id: "rev-8",
-    name: "Bagas Mahendra",
-    role: "Arsitek",
-    city: "Bandung",
-    rating: 5,
-    highlight: "Info Akustik Venue",
-    quote:
-      "Detail kapasitas dan karakter akustik tiap venue bikin saya lebih yakin waktu pesan konser orkestra dan sesi akustik intim.",
-    variant: "cream",
-  },
-  {
-    id: "rev-9",
-    name: "Clara Wijaya",
-    role: "Event Enthusiast",
-    city: "Surabaya",
-    rating: 5,
-    highlight: "Login Google Praktis",
-    quote:
-      "Masuk pakai akun Google cuma satu klik, terus nama sama email langsung terisi otomatis pas checkout. Sangat menghemat waktu.",
-    variant: "almond",
-  },
-  {
-    id: "rev-10",
-    name: "Rifqi Hakim",
-    role: "Software Engineer",
-    city: "Yogyakarta",
-    rating: 5,
-    highlight: "Performa Web Ringan",
-    quote:
-      "Pencarian konser langsung responsif tanpa loading lama. Navigasi dari beranda ke detail tiket terasa mulus banget.",
-    variant: "espresso",
-  },
-  {
-    id: "rev-11",
-    name: "Laras Putri",
-    role: "Penikmat Jazz",
-    city: "Jakarta",
-    rating: 5,
-    highlight: "Dompet Tiket Rapi",
-    quote:
-      "Semua tiket konser yang pernah saya beli tersimpan rapi di menu Tiket Saya, lengkap dengan tanggal, lokasi, dan kode uniknya.",
-    variant: "cream",
-  },
-  {
-    id: "rev-12",
-    name: "Dimas Nugroho",
-    role: "Promotor Musik",
-    city: "Bali",
-    rating: 5,
-    highlight: "Pengalaman Premium",
-    quote:
-      "Penonton kami banyak yang memuji kemudahan pesan tiket lewat Concert-Go. Dari tampilan sampai alur pembayarannya terasa sangat matang.",
-    variant: "almond",
-  },
-];
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlatformReady } from "@/lib/store/platformStore";
+import {
+  computeAverageSiteRating,
+  DEFAULT_BOTTOM_ROW_REVIEWS,
+  DEFAULT_TOP_ROW_REVIEWS,
+  useSiteReviewsStore,
+  type SatisfactionReview,
+} from "@/lib/store/siteReviews";
 
 function getInitials(name: string) {
   return name
@@ -166,6 +25,7 @@ type MarqueeRowProps = {
   speedPxPerSec: number;
   nudgeSignal: { id: number; delta: number } | null;
   rowLabel: string;
+  rowPosition: "top" | "bottom";
 };
 
 function MarqueeRow({
@@ -175,6 +35,7 @@ function MarqueeRow({
   speedPxPerSec,
   nudgeSignal,
   rowLabel,
+  rowPosition,
 }: MarqueeRowProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const offsetRef = useRef<number>(0);
@@ -182,18 +43,20 @@ function MarqueeRow({
   const boostRef = useRef<number>(0);
   const hoveredRef = useRef<boolean>(false);
   const draggingRef = useRef<boolean>(false);
+  const dragDistanceRef = useRef<number>(0);
   const lastPointerXRef = useRef<number>(0);
   const directionRef = useRef<"left" | "right">(direction);
   const pausedRef = useRef<boolean>(paused);
   const [isDragging, setIsDragging] = useState(false);
+  const [activeCardKey, setActiveCardKey] = useState<string | null>(null);
 
   useEffect(() => {
     directionRef.current = direction;
   }, [direction]);
 
   useEffect(() => {
-    pausedRef.current = paused;
-  }, [paused]);
+    pausedRef.current = paused || activeCardKey !== null;
+  }, [paused, activeCardKey]);
 
   useEffect(() => {
     if (!nudgeSignal) return;
@@ -271,7 +134,9 @@ function MarqueeRow({
 
   return (
     <div
-      className={`cg-marquee-viewport ${isDragging ? "is-dragging" : ""}`}
+      className={`cg-marquee-viewport cg-marquee-viewport-${rowPosition} ${
+        isDragging ? "is-dragging" : ""
+      } ${activeCardKey ? "has-active-card" : ""}`}
       role="region"
       aria-label={rowLabel}
       onMouseEnter={() => {
@@ -279,18 +144,28 @@ function MarqueeRow({
       }}
       onMouseLeave={() => {
         hoveredRef.current = false;
+        setActiveCardKey(null);
       }}
       onPointerDown={(e) => {
         draggingRef.current = true;
-        setIsDragging(true);
+        dragDistanceRef.current = 0;
         lastPointerXRef.current = e.clientX;
-        e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
         if (!draggingRef.current) return;
         const dx = e.clientX - lastPointerXRef.current;
         lastPointerXRef.current = e.clientX;
-        offsetRef.current += dx;
+        dragDistanceRef.current += Math.abs(dx);
+        if (dragDistanceRef.current > 6 && !isDragging) {
+          setIsDragging(true);
+          setActiveCardKey(null);
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        }
+        if (dragDistanceRef.current > 6) {
+          offsetRef.current += dx;
+        }
       }}
       onPointerUp={(e) => {
         if (!draggingRef.current) return;
@@ -312,35 +187,101 @@ function MarqueeRow({
             className="cg-marquee-group"
             aria-hidden={dupIndex === 1}
           >
-            {items.map((review) => (
-              <article
-                key={`${dupIndex}-${review.id}`}
-                className={`cg-review-card cg-review-${review.variant}`}
-              >
-                <div className="cg-review-top">
-                  <div
-                    className="cg-review-stars"
-                    aria-label={`Rating ${review.rating} dari 5`}
+            {items.map((review) => {
+              const cardKey = `${dupIndex}-${review.id}`;
+              const isActive = activeCardKey === cardKey;
+              return (
+                <div
+                  key={cardKey}
+                  className={`cg-review-slot ${isActive ? "is-active" : ""}`}
+                  onMouseEnter={() => {
+                    if (!isDragging) setActiveCardKey(cardKey);
+                  }}
+                  onMouseLeave={() => {
+                    setActiveCardKey((prev) =>
+                      prev === cardKey ? null : prev,
+                    );
+                  }}
+                >
+                  <article
+                    tabIndex={dupIndex === 0 ? 0 : -1}
+                    data-expanded={isActive ? "true" : "false"}
+                    className={`cg-review-card cg-review-${review.variant}`}
+                    onFocus={() => {
+                      if (!isDragging) setActiveCardKey(cardKey);
+                    }}
+                    onBlur={() => {
+                      setActiveCardKey((prev) =>
+                        prev === cardKey ? null : prev,
+                      );
+                    }}
+                    onClick={() => {
+                      if (dragDistanceRef.current > 6) return;
+                      setActiveCardKey((prev) =>
+                        prev === cardKey ? null : cardKey,
+                      );
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setActiveCardKey(null);
+                        e.currentTarget.blur();
+                      }
+                    }}
                   >
-                    {"★".repeat(review.rating)}
-                  </div>
-                </div>
+                    <div className="cg-review-top">
+                      <div
+                        className="cg-review-stars"
+                        aria-label={`Rating ${review.rating} dari 5`}
+                      >
+                        {"★".repeat(review.rating)}
+                        {review.rating < 5 && (
+                          <span style={{ opacity: 0.3 }}>
+                            {"★".repeat(5 - review.rating)}
+                          </span>
+                        )}
+                      </div>
+                      <span className="cg-review-pill cg-review-pill-reveal">
+                        {review.highlight}
+                      </span>
+                    </div>
 
-                <p className="cg-review-quote">&ldquo;{review.quote}&rdquo;</p>
+                    <p className="cg-review-quote">
+                      &ldquo;{review.quote}&rdquo;
+                    </p>
 
-                <div className="cg-review-author">
-                  <span className="cg-review-avatar" aria-hidden="true">
-                    {getInitials(review.name)}
-                  </span>
-                  <div>
-                    <strong>{review.name}</strong>
-                    <small>
-                      {review.role} • {review.city}
-                    </small>
-                  </div>
+                    <div className="cg-review-detail-wrap">
+                      <div className="cg-review-detail-inner">
+                        <div className="cg-review-detail-box">
+                          <p className="cg-review-detail-note">
+                            {review.detail}
+                          </p>
+                          <div className="cg-review-detail-meta">
+                            <span className="cg-review-meta-chip">
+                              {review.concert}
+                            </span>
+                            <span className="cg-review-meta-chip">
+                              {review.zone} • {review.dateLabel}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="cg-review-author">
+                      <span className="cg-review-avatar" aria-hidden="true">
+                        {getInitials(review.name)}
+                      </span>
+                      <div className="cg-review-author-info">
+                        <strong>{review.name}</strong>
+                        <small>
+                          {review.role} • {review.city}
+                        </small>
+                      </div>
+                    </div>
+                  </article>
                 </div>
-              </article>
-            ))}
+              );
+            })}
           </div>
         ))}
       </div>
@@ -349,6 +290,28 @@ function MarqueeRow({
 }
 
 export function SatisfactionMarquee() {
+  const ready = usePlatformReady();
+  const storedUserReviews = useSiteReviewsStore((s) => s.userReviews);
+  const userReviews = useMemo(
+    () => (ready ? storedUserReviews : []),
+    [ready, storedUserReviews],
+  );
+
+  const topRowItems = useMemo(() => {
+    const evenUserReviews = userReviews.filter((_, idx) => idx % 2 === 0);
+    return [...evenUserReviews, ...DEFAULT_TOP_ROW_REVIEWS];
+  }, [userReviews]);
+
+  const bottomRowItems = useMemo(() => {
+    const oddUserReviews = userReviews.filter((_, idx) => idx % 2 === 1);
+    return [...oddUserReviews, ...DEFAULT_BOTTOM_ROW_REVIEWS];
+  }, [userReviews]);
+
+  const averageRating = useMemo(
+    () => computeAverageSiteRating(userReviews),
+    [userReviews],
+  );
+
   return (
     <section
       className="cg-section cg-reviews-section"
@@ -363,19 +326,24 @@ export function SatisfactionMarquee() {
             </h2>
             <p className="cg-section-desc" style={{ marginTop: "0.45rem" }}>
               Cerita nyata dari para penikmat konser yang memesan tiket melalui
-              website Concert-Go. Geser kartu komentar ke kiri atau kanan untuk
-              membaca lebih banyak pengalaman mereka.
+              website Concert-Go. Arahkan kursor ke kartu untuk memperbesar dan
+              melihat detailnya, atau geser ke kiri dan kanan.
             </p>
           </div>
 
           <div className="cg-reviews-controls-wrap">
             <div className="cg-rating-summary">
-              <span className="cg-rating-score">4.9</span>
+              <span className="cg-rating-score">{averageRating}</span>
               <div>
                 <div className="cg-review-stars" aria-hidden="true">
                   ★★★★★
                 </div>
-                <small>Kepuasan pengguna website</small>
+                <small>
+                  Kepuasan pengguna website
+                  {userReviews.length > 0
+                    ? ` · +${userReviews.length} ulasan terbaru`
+                    : ""}
+                </small>
               </div>
             </div>
           </div>
@@ -384,20 +352,22 @@ export function SatisfactionMarquee() {
 
       <div className="cg-marquee-stack">
         <MarqueeRow
-          items={TOP_ROW_REVIEWS}
+          items={topRowItems}
           direction="left"
           paused={false}
           speedPxPerSec={38}
           nudgeSignal={null}
           rowLabel="Baris atas komentar kepuasan pengguna"
+          rowPosition="top"
         />
         <MarqueeRow
-          items={BOTTOM_ROW_REVIEWS}
+          items={bottomRowItems}
           direction="right"
           paused={false}
           speedPxPerSec={34}
           nudgeSignal={null}
           rowLabel="Baris bawah komentar kepuasan pengguna"
+          rowPosition="bottom"
         />
       </div>
     </section>

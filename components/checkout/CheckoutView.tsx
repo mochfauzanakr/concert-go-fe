@@ -22,6 +22,7 @@ import {
 import { eventService } from "@/services/event.service";
 import { ticketService } from "@/services/ticket.service";
 import { orderService } from "@/services/order.service";
+import { getAccessToken } from "@/services/api-client";
 import {
   isPricingPhaseCurrentlyActive,
   isUuid,
@@ -463,9 +464,17 @@ export function CheckoutView() {
         promoCode: promoApplied ? "COKLAT10" : undefined,
       });
 
+      const token = getAccessToken();
+      const snapHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        snapHeaders.Authorization = `Bearer ${token}`;
+      }
+
       const snapRes = await fetch("/api/midtrans/snap", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: snapHeaders,
         body: JSON.stringify({
           orderId,
           amount: pricing.total,

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { mapMidtransEnabledPayments } from "@/lib/midtrans-channels";
+import { verifyMidtransCaller } from "@/lib/midtrans-auth";
 
 type SnapRequestBody = {
   orderId: string;
@@ -11,6 +12,11 @@ type SnapRequestBody = {
 };
 
 export async function POST(req: Request) {
+  const session = await verifyMidtransCaller(req);
+  if (!session.ok) {
+    return NextResponse.json({ error: session.error }, { status: session.status });
+  }
+
   const serverKey = (process.env.MIDTRANS_SERVER_KEY || "").trim();
   if (!serverKey) {
     return NextResponse.json(

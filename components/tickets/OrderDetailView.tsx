@@ -14,6 +14,11 @@ import { mapBackendEventDetail } from "@/lib/backend-events";
 import { eventService } from "@/services/event.service";
 import { orderService } from "@/services/order.service";
 import {
+  getAccessToken,
+  getAccessTokenExpiresAt,
+  refreshAccessToken,
+} from "@/services/api-client";
+import {
   isUuid,
   parseDecimal,
   type OrderDetailResponse,
@@ -52,6 +57,18 @@ function getStatusLabel(status: OrderStatus): string {
   if (status === "pending") return "Menunggu Pembayaran";
   if (status === "expired") return "Kedaluwarsa";
   return "Dibatalkan";
+}
+
+function getAuthHeaders(includeJson = true): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers["Content-Type"] = "application/json";
+  }
+  const token = getAccessToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
 }
 
 function getStatusTone(status: OrderStatus) {
@@ -249,7 +266,7 @@ export function OrderDetailView({
 
     fetch("/api/midtrans/snap", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(),
       body: JSON.stringify({
         orderId: localOrder.id,
         amount: localOrder.total,
@@ -485,10 +502,19 @@ export function OrderDetailView({
       fb.clear();
       setBusyAction("switch");
       try {
+        if (
+          typeof window !== "undefined" &&
+          localStorage.getItem("refreshToken") &&
+          (!getAccessToken() ||
+            (getAccessTokenExpiresAt() > 0 &&
+              getAccessTokenExpiresAt() <= Date.now() + 15000))
+        ) {
+          await refreshAccessToken();
+        }
         const nextAttempt = (backendPaymentOverride?.attempt || 1) + 1;
         const res = await fetch("/api/midtrans/snap", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             orderId: backendOrder!.orderCode,
             amount: parseDecimal(backendOrder!.totalAmount),
@@ -708,7 +734,7 @@ export function OrderDetailView({
       const nextAttempt = (order!.paymentAttempt || 1) + 1;
       const res = await fetch("/api/midtrans/snap", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           orderId: order!.id,
           amount: order!.total,

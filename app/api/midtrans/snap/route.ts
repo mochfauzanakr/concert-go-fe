@@ -10,6 +10,25 @@ type SnapRequestBody = {
   attempt?: number;
 };
 
+function resolveSiteOrigin(req: Request): string {
+  const configured = (
+    process.env.SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    ""
+  ).trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore invalid configured site URL and fall back to request URL origin
+    }
+  }
+  return new URL(req.url).origin;
+}
+
 export async function POST(req: Request) {
   const session = await verifyMidtransCaller(req);
   if (!session.ok) {
@@ -88,7 +107,7 @@ export async function POST(req: Request) {
     ? "https://app.midtrans.com/snap/v1/transactions"
     : "https://app.sandbox.midtrans.com/snap/v1/transactions";
 
-  const origin = req.headers.get("origin") || "http://localhost:3100";
+  const origin = resolveSiteOrigin(req);
   const enabledPayments = mapMidtransEnabledPayments(body.paymentMethod);
 
   const payload: Record<string, unknown> = {

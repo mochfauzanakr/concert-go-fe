@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyMidtransCaller } from "@/lib/midtrans-auth";
+import { findOwnedOrder, verifyMidtransCaller } from "@/lib/midtrans-auth";
 
 export async function GET(req: Request) {
   const session = await verifyMidtransCaller(req);
@@ -24,6 +24,19 @@ export async function GET(req: Request) {
     return NextResponse.json(
       { error: "Parameter orderId wajib diisi." },
       { status: 400 },
+    );
+  }
+
+  const orderLookup = await findOwnedOrder(
+    midtransOrderId,
+    session.user.id,
+    session.authHeaders,
+    { allowAttemptSuffix: true },
+  );
+  if (!orderLookup.ok) {
+    return NextResponse.json(
+      { error: orderLookup.error },
+      { status: orderLookup.status },
     );
   }
 

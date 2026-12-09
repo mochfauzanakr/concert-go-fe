@@ -1,113 +1,138 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { create } from "zustand";
+import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
+import type { UserProfile } from "@/types/user.types";
 
-export type UserProfile = {
-  name: string;
-  username: string;
-  email: string;
-  phone: string;
-  city: string;
-  birthdate: string;
-  bio: string;
-  initial: string;
-  badge: string;
-  avatar: string | null;
-  bgCover: string | null;
-  favoriteGenre: string;
-  memberSince: string;
+export type { UserProfile };
+
+const noopStorage: StateStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
 };
+
+export const safeLocalStorage = () =>
+  typeof window !== "undefined" &&
+  typeof window.localStorage?.getItem === "function"
+    ? window.localStorage
+    : noopStorage;
 
 export const PRESET_BACKGROUNDS = [
   {
-    id: "sunset-stage",
-    name: "Golden Sunset Festival",
-    url: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?q=85&w=1920&auto=format&fit=crop",
-    preview: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?q=80&w=400&auto=format&fit=crop",
-    desc: "Suasana senja pantai panggung terbuka",
+    id: "intimate-wood-stage",
+    name: "Espresso Intimate Stage",
+    url: "/assets/hero-concert.jpg",
+    preview: "/assets/hero-concert.jpg",
+    desc: "Panggung akustik kayu hangat dengan pencahayaan bohlam amber",
   },
   {
-    id: "neon-cyber",
-    name: "Neon Laser Rave",
-    url: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?q=85&w=1920&auto=format&fit=crop",
-    preview: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?q=80&w=400&auto=format&fit=crop",
-    desc: "Sorotan lampu laser ungu & energi elektrik",
+    id: "jazz-lounge",
+    name: "Midnight Jazz Lounge",
+    url: "/assets/concert-jazz.jpg",
+    preview: "/assets/concert-jazz.jpg",
+    desc: "Suasana teater jazz intim bernuansa sepia & karamel",
   },
   {
-    id: "acoustic-forest",
-    name: "Pine Forest Acoustic",
-    url: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=85&w=1920&auto=format&fit=crop",
-    preview: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=400&auto=format&fit=crop",
-    desc: "Nuansa syahdu pepohonan pinus dan kabut",
+    id: "symphony-hall",
+    name: "Walnut Symphony Hall",
+    url: "/assets/concert-orchestra.jpg",
+    preview: "/assets/concert-orchestra.jpg",
+    desc: "Kemegahan aula orkestra klasik berpanel kayu hangat",
   },
   {
-    id: "midnight-orchestra",
-    name: "Midnight Symphony Hall",
-    url: "https://images.unsplash.com/photo-1465847899084-d164df4dedc6?q=85&w=1920&auto=format&fit=crop",
-    preview: "https://images.unsplash.com/photo-1465847899084-d164df4dedc6?q=80&w=400&auto=format&fit=crop",
-    desc: "Megahnya lampu aula orkestra klasik",
+    id: "indie-twilight",
+    name: "Twilight Folk Amphitheater",
+    url: "/assets/concert-indie-folk.jpg",
+    preview: "/assets/concert-indie-folk.jpg",
+    desc: "Amphitheater batu terbuka di bawah lampu string senja",
   },
   {
-    id: "rock-stadium",
-    name: "Stadium Rock Fireworks",
-    url: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?q=85&w=1920&auto=format&fit=crop",
-    preview: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?q=80&w=400&auto=format&fit=crop",
-    desc: "Gemerlap kembang api panggung raksasa",
+    id: "rock-tungsten",
+    name: "Tungsten Rock Club",
+    url: "/assets/concert-rock-live.jpg",
+    preview: "/assets/concert-rock-live.jpg",
+    desc: "Sorotan lampu tembaga hangat di ruang pertunjukan alternatif",
+  },
+  {
+    id: "heritage-courtyard",
+    name: "Heritage Courtyard Fest",
+    url: "/assets/concert-koplo-fest.jpg",
+    preview: "/assets/concert-koplo-fest.jpg",
+    desc: "Pesta musik malam di pelataran pendopo bersejarah",
   },
 ];
 
 export const PRESET_AVATARS = [
   {
     id: "avatar-1",
-    url: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop",
+    url: "/assets/concert-pop-stage.jpg",
     label: "Festival Goer",
   },
   {
     id: "avatar-2",
-    url: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?q=80&w=400&auto=format&fit=crop",
+    url: "/assets/concert-indie-folk.jpg",
     label: "Indie Soul",
   },
   {
     id: "avatar-3",
-    url: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=400&auto=format&fit=crop",
-    label: "Music Enthusiast",
+    url: "/assets/concert-jazz.jpg",
+    label: "Jazz Enthusiast",
   },
   {
     id: "avatar-4",
-    url: "https://images.unsplash.com/photo-1517841905240-472988babdf9?q=80&w=400&auto=format&fit=crop",
-    label: "Orchestra Lover",
+    url: "/assets/concert-rnb-soul.jpg",
+    label: "Soul & R&B Lover",
   },
 ];
 
-export const DEFAULT_PROFILE: UserProfile = {
-  name: "Raka Pratama",
-  username: "rakapratama",
-  email: "raka.pratama@email.com",
-  phone: "+62 812-3456-7890",
+export const GUEST_PROFILE: UserProfile = {
+  name: "Pengguna",
+  username: "penonton",
+  email: "",
+  phone: "",
   city: "Jakarta",
-  birthdate: "1996-11-03",
-  bio: "Penikmat konser akhir pekan. Selalu berburu tiket festival musik sebelum harganya naik.",
-  initial: "R",
-  badge: "VIP Member",
+  birthdate: "",
+  bio: "Penikmat pertunjukan musik live, sesi akustik intim, dan orkestra pilihan di Indonesia.",
+  initial: "P",
+  badge: "Penonton",
   avatar: null,
   bgCover: null,
-  favoriteGenre: "Indie & Alternative",
-  memberSince: "2022",
+  favoriteGenre: "Jazz & Soul",
+  memberSince: "2026",
 };
 
-const STORAGE_KEY = "concertgo_user_profile";
-const EVENT_NAME = "concertgo_profile_changed";
+export const DEFAULT_PROFILE: UserProfile = GUEST_PROFILE;
 
-/**
- * Mengompresi dan mengubah resolusi file foto secara otomatis
- * agar ukuran file mengecil drastis (biasanya dari 5MB+ menjadi 20-80KB)
- * sehingga aman disimpan di localStorage browser tanpa memicu QuotaExceededError.
- */
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  roleId?: number | null;
+  createdAt?: string;
+  avatarUrl?: string | null;
+};
+
+export function roleBadge(roleId?: number | null): string {
+  switch (roleId) {
+    case 1:
+      return "Super Admin";
+    case 2:
+      return "Admin";
+    case 3:
+      return "Organizer";
+    case 5:
+      return "Staff Gate";
+    default:
+      return "Penonton";
+  }
+}
+
 export function compressImageFile(
   file: File,
-  options: { maxWidth?: number; maxHeight?: number; quality?: number } = {}
+  options: { maxWidth?: number; maxHeight?: number; quality?: number } = {},
 ): Promise<string> {
-  const { maxWidth = 1920, maxHeight = 1080, quality = 0.88 } = options;
+  const { maxWidth = 360, maxHeight = 360, quality = 0.85 } = options;
 
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
@@ -143,9 +168,7 @@ export function compressImageFile(
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(img, 0, 0, width, height);
-
-        const compressedDataUrl = canvas.toDataURL("image/jpeg", quality);
-        resolve(compressedDataUrl);
+        resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.src = e.target?.result as string;
     };
@@ -153,77 +176,127 @@ export function compressImageFile(
   });
 }
 
-export function getStoredProfile(): UserProfile {
-  if (typeof window === "undefined") return DEFAULT_PROFILE;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_PROFILE;
-    return { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
-  } catch {
-    return DEFAULT_PROFILE;
-  }
+interface UserProfileState {
+  profile: UserProfile;
+  ownerId: string | null;
+  overridesByUser: Record<string, Partial<UserProfile>>;
+  applyUser: (user: SessionUser) => void;
+  resetSession: () => void;
+  updateProfile: (updates: Partial<UserProfile>) => UserProfile;
+  removeAvatar: () => UserProfile;
+  removeBgCover: () => UserProfile;
 }
 
-export function saveStoredProfile(profile: UserProfile): void {
-  if (typeof window === "undefined") return;
-  const serialized = JSON.stringify(profile);
-
-  try {
-    localStorage.setItem(STORAGE_KEY, serialized);
-  } catch (err) {
-    console.warn("Penyimpanan localStorage penuh atau quota exceeded:", err);
-    try {
-      sessionStorage.setItem(STORAGE_KEY, serialized);
-    } catch {}
-  }
-
-  try {
-    window.dispatchEvent(new Event(EVENT_NAME));
-    window.dispatchEvent(new Event("storage"));
-  } catch {}
+function computeInitial(name: string): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() || "")
+      .join("") || "P"
+  );
 }
 
-export function useUserProfile() {
-  const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+export const useUserProfile = create<UserProfileState>()(
+  persist(
+    (set, get) => ({
+      profile: GUEST_PROFILE,
+      ownerId: null,
+      overridesByUser: {},
+      applyUser: (user) => {
+        const { profile, ownerId, overridesByUser } = get();
+        const overrides = overridesByUser[user.id] ?? {};
+        const sameOwner = ownerId && ownerId === user.id;
+        const base = sameOwner ? profile : GUEST_PROFILE;
+        const name =
+          (overrides.name ?? (user.name || "")).trim() || GUEST_PROFILE.name;
+        const email = (user.email || "").trim();
+        const username =
+          overrides.username ??
+          (email ? email.split("@")[0] : base.username || "penonton");
 
-  useEffect(() => {
-    setProfile(getStoredProfile());
-
-    function handleSync() {
-      setProfile(getStoredProfile());
-    }
-
-    window.addEventListener(EVENT_NAME, handleSync);
-    window.addEventListener("storage", handleSync);
-    return () => {
-      window.removeEventListener(EVENT_NAME, handleSync);
-      window.removeEventListener("storage", handleSync);
-    };
-  }, []);
-
-  return {
-    profile,
-    updateProfile: (updates: Partial<UserProfile>) => {
-      const updated = { ...profile, ...updates };
-      // hitung initial ulang jika nama diubah
-      if (updates.name) {
-        updated.initial = updates.name.trim().charAt(0).toUpperCase() || "U";
-      }
-      setProfile(updated);
-      saveStoredProfile(updated);
-      return updated;
+        set({
+          ownerId: user.id,
+          profile: {
+            ...base,
+            ...overrides,
+            name,
+            email,
+            username,
+            avatar:
+              overrides.avatar !== undefined
+                ? overrides.avatar
+                : (user.avatarUrl ?? base.avatar ?? null),
+            bgCover:
+              overrides.bgCover !== undefined
+                ? overrides.bgCover
+                : (base.bgCover ?? null),
+            city: overrides.city ?? (base.city || "Jakarta"),
+            favoriteGenre:
+              overrides.favoriteGenre ?? (base.favoriteGenre || "Jazz & Soul"),
+            bio: overrides.bio ?? (base.bio || GUEST_PROFILE.bio),
+            initial: computeInitial(name),
+            badge: roleBadge(user.roleId),
+            memberSince: user.createdAt
+              ? String(new Date(user.createdAt).getFullYear())
+              : base.memberSince || "2026",
+          },
+        });
+      },
+      resetSession: () => set({ ownerId: null, profile: GUEST_PROFILE }),
+      updateProfile: (updates) => {
+        const { profile, ownerId, overridesByUser } = get();
+        const updated = { ...profile, ...updates };
+        if (updates.name) {
+          updated.initial = computeInitial(updates.name);
+        }
+        set({
+          profile: updated,
+          overridesByUser: ownerId
+            ? {
+                ...overridesByUser,
+                [ownerId]: { ...(overridesByUser[ownerId] ?? {}), ...updates },
+              }
+            : overridesByUser,
+        });
+        return updated;
+      },
+      removeAvatar: () => {
+        const { profile, ownerId, overridesByUser } = get();
+        const updated = { ...profile, avatar: null };
+        set({
+          profile: updated,
+          overridesByUser: ownerId
+            ? {
+                ...overridesByUser,
+                [ownerId]: { ...(overridesByUser[ownerId] ?? {}), avatar: null },
+              }
+            : overridesByUser,
+        });
+        return updated;
+      },
+      removeBgCover: () => {
+        const { profile, ownerId, overridesByUser } = get();
+        const updated = { ...profile, bgCover: null };
+        set({
+          profile: updated,
+          overridesByUser: ownerId
+            ? {
+                ...overridesByUser,
+                [ownerId]: {
+                  ...(overridesByUser[ownerId] ?? {}),
+                  bgCover: null,
+                },
+              }
+            : overridesByUser,
+        });
+        return updated;
+      },
+    }),
+    {
+      name: "concertgo_front_profile_v3",
+      storage: createJSONStorage(safeLocalStorage),
     },
-    removeAvatar: () => {
-      const updated = { ...profile, avatar: null };
-      setProfile(updated);
-      saveStoredProfile(updated);
-      return updated;
-    },
-    removeBgCover: () => {
-      const updated = { ...profile, bgCover: null };
-      setProfile(updated);
-      saveStoredProfile(updated);
-      return updated;
-    },
-  };
-}
+  ),
+);

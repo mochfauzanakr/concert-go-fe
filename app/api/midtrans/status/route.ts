@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
+import { verifyMidtransCaller } from "@/lib/midtrans-auth";
 
 export async function GET(req: Request) {
+  const session = await verifyMidtransCaller(req);
+  if (!session.ok) {
+    return NextResponse.json({ error: session.error }, { status: session.status });
+  }
+
   const serverKey = (process.env.MIDTRANS_SERVER_KEY || "").trim();
   if (!serverKey) {
     return NextResponse.json(

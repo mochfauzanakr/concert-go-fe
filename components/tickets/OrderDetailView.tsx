@@ -312,7 +312,7 @@ export function OrderDetailView({
       try {
         const res = await fetch(
           `/api/midtrans/status?orderId=${encodeURIComponent(targetMidtransId)}`,
-          { cache: "no-store" },
+          { cache: "no-store", headers: getAuthHeaders(false) },
         );
         const data = (await res.json()) as {
           transactionStatus?: string;

@@ -269,7 +269,6 @@ export function OrderDetailView({
       headers: getAuthHeaders(),
       body: JSON.stringify({
         orderId: localOrder.id,
-        amount: localOrder.total,
         customerName: localOrder.name,
         customerEmail: localOrder.email,
         paymentMethod: localOrder.method,
@@ -516,8 +515,7 @@ export function OrderDetailView({
           method: "POST",
           headers: getAuthHeaders(),
           body: JSON.stringify({
-            orderId: backendOrder!.orderCode,
-            amount: parseDecimal(backendOrder!.totalAmount),
+            orderId: backendOrder!.id,
             customerName: sessionUser?.name || backendOrder!.buyerEmail,
             customerEmail: backendOrder!.buyerEmail,
             paymentMethod: nextMethod,
@@ -737,7 +735,6 @@ export function OrderDetailView({
         headers: getAuthHeaders(),
         body: JSON.stringify({
           orderId: order!.id,
-          amount: order!.total,
           customerName: order!.name,
           customerEmail: order!.email,
           paymentMethod: nextMethod,

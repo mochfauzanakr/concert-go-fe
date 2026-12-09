@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { mapMidtransEnabledPayments } from "@/lib/midtrans-channels";
-import { verifyMidtransCaller } from "@/lib/midtrans-auth";
+import { findOwnedOrder, verifyMidtransCaller } from "@/lib/midtrans-auth";
 
 type SnapRequestBody = {
   orderId: string;
-  amount: number;
   customerName?: string;
   customerEmail?: string;
   paymentMethod?: string;
@@ -39,20 +38,49 @@ export async function POST(req: Request) {
   }
 
   const orderId = (body.orderId || "").trim();
-  const grossAmount = Math.round(Number(body.amount) || 0);
-  if (!orderId || grossAmount <= 0) {
+  if (!orderId) {
     return NextResponse.json(
-      { error: "orderId dan amount (> 0) wajib diisi." },
+      { error: "orderId wajib diisi." },
       { status: 400 },
     );
   }
+
+  const orderLookup = await findOwnedOrder(
+    orderId,
+    session.user.id,
+    session.authHeaders,
+  );
+  if (!orderLookup.ok) {
+    return NextResponse.json(
+      { error: orderLookup.error },
+      { status: orderLookup.status },
+    );
+  }
+
+  if (orderLookup.order.status && orderLookup.order.status !== "PENDING") {
+    return NextResponse.json(
+      { error: "Pesanan tidak dalam status menunggu pembayaran." },
+      { status: 400 },
+    );
+  }
+
+  const grossAmount = Math.round(orderLookup.order.totalAmount);
+  if (grossAmount <= 0) {
+    return NextResponse.json(
+      { error: "Total pembayaran pesanan tidak valid." },
+      { status: 400 },
+    );
+  }
+
+  const canonicalOrderId = orderLookup.order.id;
+  const orderReference = orderLookup.order.orderCode || canonicalOrderId;
 
   const attempt =
     Number.isFinite(body.attempt) && (body.attempt as number) > 1
       ? Math.floor(body.attempt as number)
       : 1;
   const suffix = attempt > 1 ? `-P${attempt}-${Date.now().toString(36).slice(-4).toUpperCase()}` : "";
-  const midtransOrderId = `${orderId}${suffix}`.slice(0, 50);
+  const midtransOrderId = `${orderReference}${suffix}`.slice(0, 50);
 
   const isProd =
     (process.env.MIDTRANS_IS_PRODUCTION || "").trim().toLowerCase() === "true";
@@ -69,11 +97,20 @@ export async function POST(req: Request) {
       gross_amount: grossAmount,
     },
     customer_details: {
-      first_name: (body.customerName || "Pembeli Concert-Go").slice(0, 50),
-      email: (body.customerEmail || "buyer@concertgo.id").trim(),
+      first_name: (
+        session.user.name ||
+        body.customerName ||
+        "Pembeli Concert-Go"
+      ).slice(0, 50),
+      email: (
+        orderLookup.order.buyerEmail ||
+        session.user.email ||
+        body.customerEmail ||
+        "buyer@concertgo.id"
+      ).trim(),
     },
     callbacks: {
-      finish: `${origin}/user/orders/${encodeURIComponent(orderId)}`,
+      finish: `${origin}/user/orders/${encodeURIComponent(canonicalOrderId)}`,
     },
   };
 

@@ -477,7 +477,6 @@ export function CheckoutView() {
         headers: snapHeaders,
         body: JSON.stringify({
           orderId,
-          amount: pricing.total,
           customerName: name,
           customerEmail: email,
           paymentMethod: method,
